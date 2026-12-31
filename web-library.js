@@ -1,6 +1,7 @@
 import { $,toast,el,button } from './common.js'
 import { Drive,loadGoogle,validID } from './drive.js'
 import { categories } from './classify.js'
+import { digest } from './import.js'
 
 // Each device writes a separate change index. Per-record clocks merge different
 // notes, categories and positions independently without rewriting another index.
@@ -105,7 +106,9 @@ export class Shelf{
   request(url,opts={}){
     const match=url.match(/^\/api\/books\/([a-f0-9]{64})(?:\/(file|cover|category|progress|marks))?$/)
     if(match&&['file','cover'].includes(match[2])&&(!opts.method||opts.method==='GET')){
-      const file=this.value('book/'+match[1])?.[match[2]]
+      const entry=this.value('book/'+match[1])
+      if(match[2]==='file'&&entry?.source)return this.original(entry.source,match[1])
+      const file=entry?.[match[2]]
       if(file)return this.store.read(file)
     }
     const run=()=>this.run(url,match,opts)
@@ -114,7 +117,12 @@ export class Shelf{
     this.queue=task.catch(()=>{})
     return task
   }
-  async add(id,{headers={},body,cover,restore}){
+  async original(source,id){
+    const blob=await this.store.scanRead(source)
+    if(await digest(blob)!==id)throw failure(409,'原書已變更，請重新掃描以保留舊版筆記')
+    return blob
+  }
+  async add(id,{headers={},body,cover,restore,source}){
     if(this.book(id))return {book:this.book(id),duplicate:true}
     const field=name=>decodeURIComponent(headers['X-'+name]||'').trim().slice(0,180)
     const m=restore?.book||{title:field('Title'),author:field('Author'),reason:field('Reason'),
@@ -124,7 +132,11 @@ export class Shelf{
     const gen=crypto.randomUUID()
     const meta={id,title:m.title,author:m.author||'',format:m.format,bytes:body.size,category:m.category||'待分類',
       reason:m.reason||'',series:m.series||'',volume:m.volume||0,created:m.created||Date.now(),touched:0,position:null,cover:0}
-    const file=await this.store.write(body,id+'.'+meta.format)
+    if(source&&(this.store.local||!/^[-\w]{6,180}$/.test(source.id)||source.hash&&source.hash!==id))
+      throw Error('來源書檔無效')
+    const linked=source?{id:source.id,hash:source.hash||''}:undefined
+    if(linked)meta.linked=true
+    const file=linked?undefined:await this.store.write(body,id+'.'+meta.format)
     let pic
     try {
       if(cover?.size && cover.size<=150000){
@@ -134,7 +146,7 @@ export class Shelf{
     }catch{
       toast('封面上傳失敗，已保留書檔')
     }
-    const changes=[['book/'+id,{meta,gen,file,cover:pic}]]
+    const changes=[['book/'+id,{meta,gen,file,cover:pic,source:linked}]]
     if(m.position)changes.push(['progress/'+gen,{position:m.position,touched:m.touched||0}])
     for(const mark of restore?.marks||[]) changes.push(['mark/'+gen+'/'+mark.id,mark])
     await this.commit(changes)
@@ -152,16 +164,17 @@ export class Shelf{
     if(!action&&method==='PUT')return this.add(id,opts)
     const book=this.book(id)
     if(!book)throw failure(404,'書籍已移除，請更新書架')
-    const {gen,file,cover}=this.value('book/'+id)
+    const {gen,file,cover,source}=this.value('book/'+id)
     if(method==='GET'){
       if(!action)return book
       if(action==='marks')return this.notes(gen)
+      if(action==='file'&&source)return this.original(source,id)
       if(action==='file'||action==='cover')return this.store.read(action==='file'?file:cover)
     }
     if(!action&&method==='DELETE'){
       await this.commit([['book/'+id,null],...Array.from(this.records.keys()).filter(k=>
         k==='progress/'+gen || k==='category/'+gen || k.startsWith('mark/'+gen+'/')).map(k=>[k,null])])
-      try{for(const f of [file,cover].filter(Boolean))await this.store.trash(f)}
+      try{for(const f of [source?null:file,cover].filter(Boolean))await this.store.trash(f)}
       catch{toast('書架已移除，請檢查 Drive 中是否仍有檔案')}
       return {ok:true}
     }
@@ -196,6 +209,7 @@ export class Shelf{
 export async function dispatch(url,opts={}){
   if(!shelf)throw failure(401,'請選擇書庫')
   const store=shelf.store
+  if(!store.local&&url==='/api/source')return opts.source?store.scanRead(opts.source):store.scanFiles()
   if(url==='/api/session'){
     if(opts.method==='DELETE'){
       await shelf.queue

@@ -59,11 +59,15 @@ async function ebookMeta(file) {
   } finally { doc.destroy?.() }
 }
 
-export async function importBook(file,books,sample) {
+export async function digest(blob){
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))].map(n=>n.toString(16).padStart(2,'0')).join('')
+}
+export async function importBook(file,books,sample,source) {
   const format=file.name.split('.').pop().toLowerCase()
   if(!['epub','pdf','mobi'].includes(format)) throw Error('只支援 EPUB、PDF、MOBI')
   if (!file.size || file.size>256*1024*1024) throw Error('請選擇 256 MB 以內的非空白書檔')
-  const id=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))].map(n=>n.toString(16).padStart(2,'0')).join('')
+  const id=await digest(file)
+  if(source?.hash&&source.hash!==id)throw Error('檔案已變動，請稍後更新書架')
   const old=books.find(b=>b.id===id)
   if (old) return {book:old,duplicate:true}
   const filename=file.name.replace(/\.[^.]+$/,'')
@@ -80,7 +84,7 @@ export async function importBook(file,books,sample) {
   const author=(sample?'拾頁試讀':meta.author).slice(0,180)
   const { category,reason } = classify({...meta,title,filename,subject:sample?.subject||meta.subject})
   const enc=s=>encodeURIComponent(s.toWellFormed())
-  const result=await api('/api/books/'+id,{method:'PUT',body:file,cover:meta.cover,headers:{
+  const result=await api('/api/books/'+id,{method:'PUT',body:file,cover:meta.cover,source,headers:{
     'X-Title':enc(title),'X-Author':enc(author),'X-Format':format,'X-Category':enc(category),'X-Reason':enc(reason),
     'X-Series':enc(meta.series||''),'X-Volume':String(meta.series?meta.volume:0)
   }})

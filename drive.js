@@ -3,6 +3,8 @@ const scope='https://www.googleapis.com/auth/drive.file'
 const base='https://www.googleapis.com'
 const root=base+'/drive/v3'
 const upload=base+'/upload/drive/v3/files'
+// Only this deployment has the folder viewer. No URL comes from book metadata.
+const scanner='https://leaf-folder-reader.jqnets.workers.dev'
 const query=obj=>new URLSearchParams(obj).toString()
 export const validID=id=>/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(id)
 const fileID=id=>{
@@ -65,13 +67,16 @@ export class Drive {
   }
   async request(url,options={},retry=true){
     const u=new URL(url)
-    if(u.origin!==base || !/^\/(?:upload\/)?drive\/v3\//.test(u.pathname))
+    const scan=u.origin===scanner && /^\/books(?:\/(?:id|hash)\/[\w-]{6,180})?$/.test(u.pathname)
+      && !u.search && !u.hash && !options.method
+    if(!scan&&(u.origin!==base || !/^\/(?:upload\/)?drive\/v3\//.test(u.pathname)))
       throw Error('Drive 位址不符，已停止連線')
     const headers={...options.headers,Authorization:'Bearer '+this.#token}
     let res
     try{
       res=await fetch(url,{...options,headers,cache:'no-store',referrerPolicy:'no-referrer',
-        signal:AbortSignal.timeout(options.body?.size>1e6?600000:90000)})
+        ...(scan?{redirect:'error',credentials:'omit'}:{}),
+        signal:AbortSignal.timeout(scan||options.body?.size>1e6?600000:90000)})
     }catch{throw Error('Drive 連線中斷，請確認網路後重試')}
     if(res.status===401&&retry){
       if(headers.Authorization==='Bearer '+this.#token){
@@ -81,6 +86,14 @@ export class Drive {
       return this.request(url,options,false)
     }
     if(!res.ok) {
+      if(scan){
+        const {error}=await res.json().catch(()=>({}))
+        const msg=({owner:'請使用拾頁書庫的擁有者帳號登入',folder:'找不到「拾頁」資料夾，請確認名稱和檢視權限',
+          removed:'原書已移出「拾頁」或內容有變動，請更新書架',changed:'書檔正在同步，請稍後更新書架',
+          viewer:'檢視者連線失敗，請檢查服務帳戶憑證',verify:'無法確認登入狀態，請重新登入',
+          size:'單本限 256 MB',client:'登入來源不符，請從拾頁正式網站登入'})[error]
+        throw Object.assign(Error(msg||'讀取「拾頁」失敗，請稍後重試'),{status:res.status})
+      }
       const message=({401:'請重新連結 Google Drive',403:'請檢查 Drive 授權、容量及 API 設定',
         404:'雲端檔案已移動或移除，請更新書架',429:'請稍後再試，Drive 暫時限制請求次數'})[res.status]
       throw Object.assign(Error(message||'Drive 未完成操作，請重新整理後再試'),{status:res.status})
@@ -143,6 +156,15 @@ export class Drive {
   }
   async read(id){
     return (await this.request(root+'/files/'+fileID(id)+'?alt=media')).blob()
+  }
+  async scanFiles(){
+    const {files}=await (await this.request(scanner+'/books')).json()
+    if(!Array.isArray(files))throw Error('無法取得書檔清單')
+    return files
+  }
+  async scanRead({id,hash}){
+    const key=hash?'hash/'+fileID(hash):'id/'+fileID(id)
+    return (await this.request(scanner+'/books/'+key)).blob()
   }
   async write(blob,name){
     // Avoid sending a file-supplied MIME type inside the multipart headers.

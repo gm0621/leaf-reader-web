@@ -7,7 +7,7 @@
 <meta name="leaf-mode" content="pages">
 <meta name="leaf-client" content="333927995589-g8b10f2r2tvsqseqasutj8noid7o1rmc.apps.googleusercontent.com">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; frame-src blob: https://accounts.google.com/gsi/; connect-src 'self' blob: https://accounts.google.com/gsi/ https://www.googleapis.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; media-src blob: data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; frame-src blob: https://accounts.google.com/gsi/; connect-src 'self' blob: https://accounts.google.com/gsi/ https://www.googleapis.com https://leaf-folder-reader.jqnets.workers.dev; style-src 'self' 'unsafe-inline' blob: https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; media-src blob: data:">
 <title>拾頁・私人書房</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-180.png">
@@ -45,7 +45,7 @@
     <h2>選擇書庫</h2>
     <p>用同一個 Google 帳號，就能在手機、平板和電腦接續閱讀，並同步畫線和筆記。</p>
     <button id="drive" class="primary">連結 Google Drive</button>
-    <p id="googleHint">拾頁只要求存取由這個應用程式建立或由你指定的檔案。</p>
+    <p id="googleHint">「更新書架」透過專用服務驗證 Google 帳號，唯讀掃描「拾頁」。封面、分類和筆記另存於你的 Drive。</p>
     <button id="device">在這台裝置閱讀　→</button>
     <p>使用此瀏覽器的儲存空間。清除網站資料會移除本機書庫，請保留原始書檔。</p>
     <details id="setup" hidden><summary>設定 Google 登入</summary>
@@ -65,6 +65,10 @@
         <button id="heroAction" class="primary">匯入書籍</button>
         <button id="folderAction">匯入資料夾</button>
       </div>
+    </div>
+    <div id="sourceLine" hidden>
+      <span>Google Drive　·　唯讀來源　/　<strong>拾頁</strong></span>
+      <span id="scanStatus" role="status">按「更新書架」掃描這個資料夾</span>
     </div>
     <div id="importing" hidden role="status"><span></span><progress></progress></div>
     <div id="errors" role="alert" hidden></div>

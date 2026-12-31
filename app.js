@@ -3,7 +3,7 @@ import { categories } from './classify.js'
 import { importBook } from './import.js'
 import { read, active } from './reader.js'
 
-let books=[], preview, category='', limit=48, busy=false, loading=false
+let books=[], preview, category='', limit=48, busy=false, loading=false, cloud=false
 const samples={
   night:{file:'night.epub',title:'夜行書店',subject:'短篇小說'},
   tide:{file:'tide.pdf',title:'潮汐手帖',subject:'自然'},
@@ -78,7 +78,8 @@ function manage(book) {
   },'primary')
   const remove=button('從書庫移除',()=>{
     const where=document.body.classList.contains('deviceLibrary')?'這台裝置將':'所有裝置都會'
-    dialog('移除這本書？',el('p',where+'移除《'+book.title+'》和它的進度、畫線及筆記。匯入前的原始檔會保留。'),
+    const info=book.linked?'來源檔案會保留。若未把它移出「拾頁」，下次掃描會重新加入。':'匯入前的原始檔會保留。'
+    dialog('移除這本書？',el('p',where+'移除《'+book.title+'》和它的進度、畫線及筆記。'+info),
       button('取消',closeDialog),button('確定移除',async()=>{
         await api(path(book),{method:'DELETE'})
         closeDialog()
@@ -97,7 +98,7 @@ function render() {
   $('shelfTitle').textContent=recent?'我的書架':'試讀書架'
   $('kicker').textContent=recent?(recent.position?'接續閱讀　·　'+percent(recent.position.fraction):'最新匯入'):'歡迎來到拾頁'
   $('headline').textContent=recent?.title||'從這一頁開始'
-  $('subtitle').textContent=recent?[recent.author,recent.category,recent.format.toUpperCase()].filter(Boolean).join('　·　'):'匯入 EPUB、PDF 或 MOBI，點開就能讀。'
+  $('subtitle').textContent=recent?[recent.author,recent.category,recent.format.toUpperCase()].filter(Boolean).join('　·　'):cloud?'把書放進 Drive 的「拾頁」資料夾，再按上方「更新書架」。':'匯入 EPUB、PDF 或 MOBI，點開就能讀。'
   $('heroAction').textContent=recent?(recent.position?'接著讀　→':'開始閱讀　→'):'＋　匯入書籍'
   $('heroAction').onclick=safe(()=>recent ? startRead(recent) : $('files').click())
   const q=$('query').value.normalize('NFKC').toLowerCase().trim()
@@ -144,13 +145,17 @@ async function refresh() {
     } while (after)
     if (busy || active()) return
     books=all
-    $('status').textContent=state.mode || (preview?'本機試用':'已同步')
+    cloud=web&&state.mode==='Google Drive'
+    document.body.classList.toggle('cloudShelf',cloud)
+    $('sourceLine').hidden=!cloud
+    $('status').textContent=cloud?'更新書架':state.mode || (preview?'本機試用':'已同步')
     $('storage').textContent=state.location || (preview?'本機試用版 · 書籍只存放在這台電腦':'私人書庫 · 書籍與筆記儲存在自己的伺服器')
     $('logout').hidden=preview
     if(web) $('logout').textContent=state.local?'切換書庫':'登出'
     $('refresh').hidden=false
     show('library')
     render()
+    return true
   } catch(e) {
     $('upload').hidden=true
     $('status').textContent='尚未連線'
@@ -251,10 +256,65 @@ document.ondrop=e=>{
   e.preventDefault()
   if (!$('library').hidden && !active() && !$('dialog').open) safe(add)(e.dataTransfer.files)
 }
-$('refresh').onclick=async()=>{ await refresh(); if(!$('library').hidden) toast('書架已更新') }
+async function scanFolder(){
+  const line=$('scanStatus'),progress=$('importing'),report=$('errors')
+  const bar=progress.querySelector('progress'),label=progress.querySelector('span')
+  const errors=[]
+  let added=0,duplicate=0
+  busy=true
+  document.body.classList.add('scanning')
+  for(const id of ['refresh','upload','logout'])$(id).disabled=true
+  // Do not let a second import, sign-out, or reading session race this scan.
+  $('library').inert=true
+  report.hidden=true
+  line.textContent='正在掃描「拾頁」…'
+  try {
+    const files=await api('/api/source')
+    const known=new Set(books.map(b=>b.id))
+    bar.max=Math.max(files.length,1);bar.value=0;progress.hidden=false
+    for(const [i,f] of files.entries()){
+      label.textContent='讀取書目與封面 '+(i+1)+' / '+files.length+'　'+f.name
+      try{
+        if(f.hash&&known.has(f.hash)){duplicate++;continue}
+        if(!f.size||f.size>256*1024*1024)throw Error('書檔空白或超過 256 MB')
+        const blob=await api('/api/source',{source:f})
+        if(blob.size!==f.size)throw Error('檔案已變動，請再更新書架')
+        const result=await importBook(new File([blob],f.name),books,null,f)
+        known.add(result.book.id)
+        if(result.duplicate)duplicate++
+        else {books.push(result.book);added++}
+      }catch(e){errors.push(f.name+'　'+e.message)}
+      finally{bar.value=i+1}
+    }
+    if(added){
+      $('query').value=$('format').value=$('series').value=category=''
+      $('sort').value='new';limit=48
+    }
+    line.textContent=files.length?'已掃描 '+files.length+' 本　新增 '+added+' 本　略過 '+duplicate+' 本重複書籍'+
+      (errors.length?'　失敗 '+errors.length+' 本':''):'「拾頁」裡沒有 EPUB、PDF 或 MOBI'
+  }catch(e){
+    line.textContent='掃描未完成，請重試'
+    errors.push(e.message)
+  }finally{
+    report.textContent=errors.join('\n')
+    report.hidden=!errors.length
+    progress.hidden=true;busy=false
+    $('library').inert=false
+    for(const id of ['refresh','upload','logout'])$(id).disabled=false
+    document.body.classList.remove('scanning')
+    render()
+  }
+}
+$('refresh').onclick=safe(async()=>{
+  if(busy||loading||active())return
+  if(!await refresh())return
+  if(cloud)await scanFolder()
+  else toast('書架已更新')
+})
 $('retry').onclick=refresh
 $('help').onclick=()=>dialog('使用拾頁',...[
-  ...(web?['各裝置連結同一個 Google 帳號就能共用書架。若選「在這台裝置閱讀」，書籍和筆記只存放在這個瀏覽器，清除網站資料會一併移除。',
+  ...(web?['按「更新書架」只會掃描 Google Drive「拾頁」這一層的 EPUB、PDF 和 MOBI，略過捷徑與子資料夾。書檔維持原位，重複內容不會覆蓋筆記。請保留原檔以便閱讀。',
+    '各裝置連結同一個 Google 帳號就能共用書架。若選「在這台裝置閱讀」，書籍和筆記只存放在這個瀏覽器，清除網站資料會一併移除。',
     '搬移私人書庫時請在電腦連結 Google Drive，按「匯入書籍」選取拾頁搬移包。核對帳號和本數後再確認，完成前請保持畫面開啟。']:[]),
   '一次選取多本書或整包 ZIP，也可以直接拖進書架。電腦可用「匯入資料夾」只選 EPUB。每本上限 256 MB，支援沒有 DRM 的 EPUB、MOBI 和未加密 PDF。',
   '匯入時自動分類。點書名下方的分類可修改，重新匯入同一檔案會保留原有設定。',
