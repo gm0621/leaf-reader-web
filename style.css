@@ -321,9 +321,9 @@ footer span{overflow-wrap:anywhere}
   .rows .cover{width:100%;grid-row:1/3}
   .rows .book strong{font-size:17px}
   .rows .author{font-size:13px;margin-top:3px}
-  .rows .bookProgress{width:100%;max-width:none;padding-right:95px}
+  .rows .bookProgress{width:100%;max-width:none}
   .rows progress{margin:6px 0 2px}
-  .rows .category{position:absolute;bottom:14px;right:14px;font-size:13px;padding:6px 8px}
+  .rows .category{margin-right:auto;font-size:13px;padding:6px 8px}
   .rows .detail{font-size:12px}.rows .detail small{font-size:10px;padding:1px 5px}
   .category{min-height:39px}
   .bar{padding-inline:4px}.bar button{min-width:37px;padding-inline:8px}.bar svg{width:19px}
@@ -346,6 +346,84 @@ footer span{overflow-wrap:anywhere}
   #views button{width:31px}
   .rows .book{gap:9px 12px}
   .rows article{padding:12px}
-  .rows .bookProgress{padding-right:85px}
-  .rows .category{right:12px;bottom:9px}
+}
+
+/* Release badge and personal collections */
+#version{display:flex;flex-direction:column;gap:1px;min-height:41px;padding:4px 10px;border-radius:11px;background:#f1eee6;color:var(--page);font:550 11px/1.35 system-ui;letter-spacing:.04em}
+#version b{font:700 13px/1.3 system-ui;font-variant-numeric:tabular-nums}
+#version:hover{background:#eae5d8}
+.collections,.destinations,.listNav,.bookActions,.listForm{display:flex;align-items:center}
+.collections{margin-top:26px;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.destinations{padding:4px;background:#edece7;border-radius:15px;gap:2px}
+.destinations button,#views button{transition:none}
+.destinations button{padding-inline:17px;font-weight:650;gap:9px;color:var(--muted)}
+.destinations [aria-pressed=true],.destinations [aria-pressed=true]:hover,.shelfToggle[aria-pressed=true],.shelfToggle[aria-pressed=true]:hover{color:#fff;background:var(--page)}
+.destinations [aria-pressed=true] svg{color:var(--gold)}
+.destinations small{font:650 13px/1.5 system-ui;opacity:.83}
+.listNav{gap:8px;font-size:14px}
+#lists{width:clamp(150px,20vw,250px);height:44px;text-overflow:ellipsis}
+#lists:disabled{color:var(--muted);cursor:default}
+#kicker{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#newList,#editList{border:1px solid #d9d9d2;color:var(--page);background:#fffefa;white-space:nowrap}
+#newList:hover,#editList:hover{background:#efeee8}
+#editList{padding:8px 10px}
+.listNav svg{width:18px}
+.sectionHead{margin-top:22px}
+#shelfTitle{overflow-wrap:anywhere}
+.bookActions{gap:5px}
+.bookActions>button:not(.category){border-radius:50%;width:40px;min-height:40px;padding:0;flex:none}
+.shelfToggle{background:#eeede7;color:var(--page)}
+.shelfToggle svg{stroke-width:2.2}
+.addToList{color:var(--muted)}
+.rows .category{margin-right:6px}
+.grid article,.grid .book{display:flex;flex-direction:column;align-items:stretch}
+.grid .book{flex:1;justify-content:flex-start;gap:0}
+.grid .bookInfo{margin-bottom:auto}
+.grid .bookActions{justify-content:flex-end;gap:0}
+.grid .category{margin-right:auto;white-space:nowrap;letter-spacing:0;font-size:13px}
+.grid .bookActions>button:not(.category){width:36px;min-height:36px}
+.grid .bookActions svg{width:19px}
+.listChoices button{width:100%;justify-content:flex-start;gap:12px;border-bottom:1px solid var(--line);border-radius:0;padding:13px 10px;text-align:left;overflow-wrap:anywhere}
+.listChoices button[aria-pressed=true]{background:#eff1ee;color:var(--page)}
+.listChoices button small{margin-left:auto;white-space:nowrap;color:var(--muted)}
+.listForm{gap:9px;margin-block:12px;flex-wrap:wrap}
+.listForm input{flex:1 1 160px}
+#empty{display:grid;justify-items:center;text-align:center;gap:16px;padding:32px 12px;background:#f3f1eb;border-radius:16px}
+[aria-busy=true]{cursor:progress}
+@media(max-width:850px){
+  .destinations button{padding-inline:10px;gap:6px;font-size:15px}
+  .rows article{gap:14px}
+  .bookActions{gap:2px}
+}
+@media(max-width:730px){
+  .collections{margin-top:18px;gap:10px}
+  .listNav,.destinations{width:100%}
+  .destinations button{flex:1;padding-inline:1px;white-space:nowrap}
+  .listNav select{flex:1}
+}
+@media(max-width:670px){
+  #version{font-size:10px;padding:3px 6px;border-radius:9px}
+  #version b{font-size:12px}
+  .sectionHead{margin-top:16px}
+  .collections:has(.destinations [aria-pressed=true])+.sectionHead:has(#tools:not([hidden])) :is(#shelfTitle,#count){display:none}
+  .rows .bookActions .category{margin-right:auto}
+  .rows .bookActions{margin:12px 0 -4px;padding-top:8px;border-top:1px solid #eeede8;gap:8px}
+  .rows .bookActions>button:not(.category){width:42px;min-height:42px}
+  #newList{padding-inline:10px}
+}
+@media(max-width:440px){
+  #refresh svg{display:none}
+  body:not(.cloudShelf) #refresh svg{display:block}
+  .brand{font-size:19px;gap:7px;letter-spacing:.045em}
+  .brand img{height:35px;width:35px}
+  .brand small{letter-spacing:.15em}
+  #refresh{padding-inline:7px}
+  #cards.grid{gap:20px 14px}
+}
+@media(max-width:375px){
+  #refresh #status{display:none}
+  #refresh svg{display:block}
+  .grid .category{font-size:12px}
+  .destinations svg{width:17px}
+  .grid .bookActions>button:not(.category){width:33px}
 }

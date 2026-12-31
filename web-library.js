@@ -2,6 +2,7 @@ import { $,toast,el,button } from './common.js'
 import { Drive,loadGoogle,validID } from './drive.js'
 import { categories } from './classify.js'
 import { digest } from './import.js'
+import { collections,editCollections } from './collections.js'
 
 // Each device writes a separate change index. Per-record clocks merge different
 // notes, categories and positions independently without rewriting another index.
@@ -152,11 +153,23 @@ export class Shelf{
     await this.commit(changes)
     return {book:this.book(id),duplicate:false}
   }
+  generation=id=>this.value('book/'+id)?.gen
+  collections(){
+    const rows=[]
+    for(const [key,row] of this.records)if(key.startsWith('list/')||key.startsWith('member/'))rows.push([key,row[2]])
+    return collections(rows,this.generation)
+  }
   async run(url,match,opts){
     const method=opts.method||'GET'
     if(url.startsWith('/api/books?')){
       await this.sync()
-      return {next:null,books:[...this.records.keys()].filter(k=>k.startsWith('book/')).map(k=>this.book(k.slice(5))).filter(Boolean)}
+      return {next:null,collections:this.collections(),books:[...this.records.keys()].filter(k=>k.startsWith('book/')).map(k=>this.book(k.slice(5))).filter(Boolean)}
+    }
+    if(url==='/api/collections'&&method==='PUT'){
+      await this.sync()
+      const changes=editCollections(this.collections(),JSON.parse(opts.body),this.generation)
+      await this.commit(changes)
+      return this.collections()
     }
     if(!match)throw Error('不支援的書庫動作')
     const [,id,action]=match
@@ -173,7 +186,7 @@ export class Shelf{
     }
     if(!action&&method==='DELETE'){
       await this.commit([['book/'+id,null],...Array.from(this.records.keys()).filter(k=>
-        k==='progress/'+gen || k==='category/'+gen || k.startsWith('mark/'+gen+'/')).map(k=>[k,null])])
+        k==='progress/'+gen || k==='category/'+gen || k.startsWith('mark/'+gen+'/') || k.startsWith('member/')&&k.endsWith('/'+id)).map(k=>[k,null])])
       try{for(const f of [source?null:file,cover].filter(Boolean))await this.store.trash(f)}
       catch{toast('書架已移除，請檢查 Drive 中是否仍有檔案')}
       return {ok:true}
