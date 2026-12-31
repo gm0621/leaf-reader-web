@@ -578,6 +578,9 @@ body[data-scene=ocean] #browseCats{border-radius:24px}
 .categoryBrowser small{font:500 12px system-ui;font-variant-numeric:tabular-nums;color:var(--muted);margin-left:auto}
 .catAll{padding:8px 14px;background:var(--soft)}
 .catAll small{margin-left:5px}
+.catMagazine{background:var(--soft);font-size:14px;padding:8px 13px;white-space:nowrap}
+.catMagazine svg:first-child{width:18px}
+.catMagazine[aria-pressed=false] svg{color:var(--tab)}
 .categoryBrowser button[aria-pressed=true]{color:var(--on-action);background:var(--action)}
 .categoryBrowser button[aria-pressed=true] small{color:inherit}
 .categoryBrowser button[aria-pressed=false]:hover{background:var(--soft)}
@@ -620,6 +623,10 @@ body[data-scene=ocean] #browseCats{border-radius:24px}
 }
 @media(max-width:560px){
   #dialog:has(.categoryBrowser){margin:auto auto 0;width:100%;max-width:100%;max-height:94dvh;border-radius:22px 22px 0 0;padding:10px 15px calc(12px + env(safe-area-inset-bottom))}
+  .catTop:has(.catMagazine) button{padding-inline:8px;gap:4px;font-size:13px}
+  .catTop:has(.catMagazine) button svg,.catTop:has(.catMagazine) .search svg{display:none}
+  .catTop:has(.catMagazine) .search{padding-left:0}
+  .catTop:has(.catMagazine) input{padding-inline:8px}
   #dialog:has(.categoryBrowser) header{margin-bottom:6px}
   .catTop,.categoryBrowser{gap:8px}
   .catAll{padding:7px 10px;gap:4px}

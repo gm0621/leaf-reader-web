@@ -63,8 +63,30 @@ const weights={
   '人際溝通':'溝通技巧|演說|說話技巧|溝通藝術|人際關係',
   '經濟趨勢':'總體經濟|宏觀經濟|經濟政策|貨幣政策|國際貿易'
 }
-export const categories=['待分類',...Object.keys(weights),...Object.keys(rules)]
+export const categories=['待分類','雜誌',...Object.keys(weights),...Object.keys(rules)]
+// An issue belongs with other periodicals, regardless of its cover story.
+// A publisher, a single mention in the text or a volume number isn't enough.
+function periodical({title='',filename='',subject='',toc='',excerpt=''}){
+  const clean=value=>value.normalize('NFKC').replace(/[\s_]+/g,'')
+  const issue=/第[0-9零〇一二三四五六七八九十百千]{1,7}期(?!癌|治療|療程)|創刊[號号]|[01]?\d月[號号]|\bissue\s*#?\d{1,5}\b/i
+  const masthead=/(?:[週周月季]刊|雜誌|杂志|學習誌|期刊|哈佛商業評論|經理人|商周|國家地理|數位時代|讀者文摘|magazine|weekly|monthly|harvardbusinessreview)/i
+  const edition=/(?:19|20)\d\d(?:[年./-]?\d{1,2})?|(?:vol\.?|no\.?|#)\d+|\d{2,5}(?:期|[號号])?$/i
+  const hit=reason=>({category:'雜誌',reason,score:20})
+  for(const raw of [title,filename]){
+    const name=clean(raw)
+    if(/合訂本|合订本|精選集|文章選集|文章選粹|\d+篇文章/.test(name))continue
+    const marker=name.match(issue)||raw.match(issue)
+    if(marker&&(!/^第[一二三四五六七八九十]期/.test(marker[0])||masthead.test(name)))return hit(marker[0])
+    if(masthead.test(name)&&(edition.test(name)||/^(?:今周刊|商業[周週]刊|天下雜誌|遠見雜誌|數位時代|哈佛商業評論|國家地理雜誌|讀者文摘)$/.test(name)))return hit('刊名與期別')
+  }
+  if(/^(?:雜誌|杂志|期刊|magazine|periodical)s?$/i.test(subject.trim()))return hit('刊物類型')
+  const contents=clean(toc)
+  if(issue.test(contents)&&/封面故事|本期目錄|本期焦點|本期主題|總編輯的話/.test(contents))return hit('目錄期號與專欄')
+  if(/(?:本刊|本期|[週周月季]刊|雜誌|學習誌).{0,18}創刊[號号]/.test(clean(excerpt)))return hit('創刊號')
+}
 export function classify({title='',subject='',description='',filename='',excerpt='',toc=''}) {
+  const magazine=periodical({title,filename,subject,toc,excerpt})
+  if(magazine)return magazine
   const topic=titleTopic(title)
   if(topic)return topic
   const sources = [[title,10],[subject,7],[filename,4],[toc,3],[description,2],[excerpt,1]]
@@ -82,7 +104,9 @@ export function classify({title='',subject='',description='',filename='',excerpt
 }
 
 export function suggest(book){
-  if(book.reason==='手動指定')return book
+  if(book.reason==='手動指定'||book.category==='雜誌')return book
+  const magazine=periodical(book)
+  if(magazine)return magazine
   const topic=titleTopic(book.title)
   if(topic)return topic
   if(book.category!=='待分類')return book

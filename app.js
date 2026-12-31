@@ -503,7 +503,11 @@ function browseCategories(found,sorted){
   field.type='search';field.placeholder='搜尋分類';field.setAttribute('aria-label','搜尋分類')
   const search=el('label',null,'search')
   search.append(icon('glass'),field)
-  head.append(option('','全部分類',found.length,'catAll'),search)
+  head.append(option('','全部分類',found.length,'catAll'))
+  const magazine=option('雜誌','雜誌',total('雜誌'),'catMagazine')
+  magazine.prepend(icon('magazine'))
+  if(names.has('雜誌'))head.append(magazine)
+  head.append(search)
   const blocks=el('div',null,'catBlocks')
   const footer=el('div',null,'catFooter')
   const summary=el('span')
@@ -512,11 +516,12 @@ function browseCategories(found,sorted){
     const edit=button('整理分類',organize)
     edit.id='organize';edit.prepend(icon('pen'));footer.append(edit)
   }
-  const extra=[...names].filter(n=>!topics.some(t=>t[2].includes(n)))
+  const extra=[...names].filter(n=>n!=='雜誌'&&!topics.some(t=>t[2].includes(n)))
   let expanded=topics.find(([title,,keys])=>title===category||keys.includes(category))?.[0]
   const draw=()=>{
     const q=field.value.trim().normalize('NFKC').toLowerCase()
-    let sections=0,n=0
+    magazine.hidden=!!q&&!'雜誌 週刊 月刊 季刊 期刊 magazine'.includes(q)
+    let sections=0,n=names.has('雜誌')&&!magazine.hidden?1:0
     blocks.replaceChildren()
     for(const [title,symbol,keys] of [...topics,['其他','spines',extra]]){
       const available=keys.filter(k=>names.has(k))
