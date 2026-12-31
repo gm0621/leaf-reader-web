@@ -33,6 +33,12 @@
 <symbol id="cloudIcon" viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z"/></symbol>
 <symbol id="gridIcon" viewBox="0 0 24 24"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></symbol>
 <symbol id="rowsIcon" viewBox="0 0 24 24"><path d="M4 5h2M10 5h10M4 12h2M10 12h10M4 19h2M10 19h10"/></symbol>
+<symbol id="spines" viewBox="0 0 24 24"><path d="M3 4h4v16H3zM7 7h5v13H7zM13 5l4-1 4 15-4 1zM3 8h4m0 8h5"/></symbol>
+<symbol id="growth" viewBox="0 0 24 24"><path d="M3 20h18M5 16v-4m6 4V9m6 7v-5M3 8l6-4 5 3 6-5m-4 0h4v4"/></symbol>
+<symbol id="sprout" viewBox="0 0 24 24"><path d="M12 21v-7C12 5 17 3 22 3c0 7-4 11-10 11Zm0 3C6 17 2 14 2 8c7 0 10 3 10 9ZM7 21h10"/></symbol>
+<symbol id="homeIcon" viewBox="0 0 24 24"><path d="M2 11 12 3l10 8m-17-2v11h14V9m-7 8c-7-4-2-8 0-5 2-3 7 1 0 5Z"/></symbol>
+<symbol id="museum" viewBox="0 0 24 24"><path d="M2 8 12 3l10 5H2Zm4 3v6m6-6v6m6-6v6M3 20h18"/></symbol>
+<symbol id="planet" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12C-5 23 11 15 15 13c8-4 10-9 3-7M5 3h.2M20 19h.2"/></symbol>
 <symbol id="landscape" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4"/><path d="m3 17 5-6 4 4 4-5 6 7"/><circle cx="13" cy="8" r="1"/></symbol>
 <symbol id="add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="uploadIcon" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M3 14v6h18v-6"/></symbol>
@@ -51,7 +57,7 @@
 </svg>
 <header class="nav wrap">
   <div class="brand"><img src="./icon-180.png" width="48" height="48" alt=""><div>吉米書房<small>GIMMY BOOKS</small></div>
-    <button id="version" title="檢查吉米書房更新"><b>v0.8.1</b><span>檢查更新</span></button>
+    <button id="version" title="檢查吉米書房更新"><b>v0.9.0</b><span>檢查更新</span></button>
   </div>
   <div class="navActions">
     <button id="refresh" title="更新書架" aria-label="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
@@ -106,11 +112,13 @@
         </div>
       </div>
     </div>
+    <div class="syncLine">
     <div id="sourceLine" hidden>
       <span><svg><use href="#cloudIcon"/></svg>Google Drive<i>/</i><strong>吉米書房</strong><small>唯讀</small></span>
       <span id="scanStatus" role="status">按「更新書架」掃描新書</span>
     </div>
     <div id="offlineBar" hidden><span id="offlineStatus" role="status">尚未開啟離線閱讀</span><button id="offlineAction">離線設定</button></div>
+    </div>
     <div id="importing" hidden role="status"><span></span><progress></progress></div>
     <div id="errors" role="alert" hidden></div>
     <nav class="collections" aria-label="書庫與清單">
@@ -126,9 +134,9 @@
       </div>
     </nav>
     <div class="sectionHead">
-      <h2 id="shelfTitle">試讀書架</h2><span id="count"></span>
-      <button id="organize" hidden><svg><use href="#pen"/></svg>整理分類</button>
+      <h2 id="shelfTitle">試讀書架</h2>
       <div id="tools" hidden>
+        <button id="browseCats" aria-haspopup="dialog"><svg><use href="#spines"/></svg><span>全部分類</span><svg class="chevron"><use href="#right"/></svg></button>
         <label class="search"><svg><use href="#glass"/></svg><input type="search" autocomplete="off" aria-label="搜尋書名或作者" id="query" placeholder="搜尋書名或作者"></label>
         <select id="series" aria-label="篩選套書" hidden><option value="">全部套書</option></select>
         <select id="format" aria-label="篩選格式"><option value="">全部格式</option><option>EPUB</option><option>PDF</option><option>MOBI</option></select>
@@ -139,7 +147,7 @@
         </div>
       </div>
     </div>
-    <nav id="cats" aria-label="書籍分類"></nav>
+    <div id="filtered" hidden><span id="count" role="status"></span><button id="resetFilters">清除篩選<svg><use href="#close"/></svg></button></div>
     <div id="samples" class="samples">
       <button data-sample="night"><span class="cover night"><b>夜行書店</b></span><span><small>EPUB</small><strong>夜行書店</strong><span>一張未寫日期的車票。</span><em>加入並試讀 <svg><use href="#right"/></svg></em></span></button>
       <button data-sample="tide"><span class="cover tide"><b>潮汐手帖</b></span><span><small>PDF</small><strong>潮汐手帖</strong><span>三幅海岸的觀察速寫。</span><em>加入並試讀 <svg><use href="#right"/></svg></em></span></button>

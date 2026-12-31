@@ -1,11 +1,11 @@
-const release = '0.8.1'
+const release = '0.9.0'
 self.addEventListener('message',e=>{
   if(e.data?.type==='version')e.ports[0]?.postMessage(release)
   if(e.data?.type==='activate'&&e.data.version===release)e.waitUntil(self.skipWaiting())
 })
 const scope = self.registration.scope
 const prefix = 'leaf['+scope+']-'
-const key = prefix+'fb1c5865343b'
+const key = prefix+'01bd189b2b7d'
 const assets = ["/","/app.js","/classify.js","/collections.js","/common.js","/drive.js","/foliate/epub.js","/foliate/epubcfi.js","/foliate/fixed-layout.js","/foliate/mobi.js","/foliate/overlayer.js","/foliate/paginator.js","/foliate/progress.js","/foliate/search.js","/foliate/text-walker.js","/foliate/tts.js","/foliate/vendor/fflate.js","/foliate/vendor/zip.js","/foliate/view.js","/icon-180.png","/icon-192.png","/icon-512.png","/import.js","/index.html","/manifest.webmanifest","/marks.js","/ocean.webp","/offline.js","/pdf/pdf.min.mjs","/pdf/pdf.worker.min.mjs","/reader.js","/release.js","/samples/echo.mobi","/samples/night.epub","/samples/tide.pdf","/style.css","/train.webp","/transfer.js","/update.js","/web-library.js","/whale.webp"].map(path=>new URL('.'+path,scope).href)
 // Only public PDF.js fonts, codecs and CMaps. They are shared across updates
 // when the library assets have identical content.

@@ -419,7 +419,7 @@ function manage(book) {
   },'danger')
   dialog(book.title,el('p',book.format.toUpperCase()+'　'+(book.author||'')),el('h3','書籍分類'),el('p',label),select,fields,save,remove)
 }
-$('organize').onclick=()=>{
+function organize(){
   const eligible=books.filter(b=>b.reason!=='手動指定')
   const rows=eligible.map(b=>({b,to:suggest(b).category}))
   rows.sort((a,b)=>Number(a.b.category===a.to)-Number(b.b.category===b.to)||
@@ -471,6 +471,101 @@ $('organize').onclick=()=>{
   actions.append(button('取消',closeDialog),save)
   dialog('整理書籍分類',summary,panel,actions)
 }
+// The six topics are navigation only. Keep existing book categories intact.
+const topics=[
+  ['商業理財','growth',['投資理財','商業管理','行銷銷售','經濟趨勢']],
+  ['心理與職場','sprout',['心理成長','思考決策','人際溝通','職場技能']],
+  ['家庭生活','homeIcon',['親子教育','生活健康','親密關係','運動健身','生活技能','寵物照護','旅遊地理']],
+  ['人文社會','museum',['人文歷史','人物傳記','社會議題','哲學宗教','人文通識']],
+  ['文學藝術','bookIcon',['文學小說','閱讀寫作','藝術設計','圖文漫畫','文學研究']],
+  ['科學與學習','planet',['科技程式','語言學習','科學自然']]
+]
+function matchesCategory(book){
+  if(!category)return true
+  const topic=topics.find(([name])=>name===category)
+  return topic?topic[2].includes(book.category):book.category===category
+}
+function browseCategories(found,sorted){
+  const counts=new Map(),names=new Set(sorted.map(b=>b.category))
+  for(const b of found)counts.set(b.category,(counts.get(b.category)||0)+1)
+  const total=key=>counts.get(key)||0
+  const choose=key=>{category=key;limit=48;closeDialog();render()}
+  const option=(key,label,count,cls)=>{
+    const b=button('',()=>choose(key),cls)
+    b.append(el('span',label),el('small',String(count)))
+    b.setAttribute('aria-pressed',String(category===key))
+    if(category===key)b.append(icon('check'))
+    return b
+  }
+  const browser=el('div',null,'categoryBrowser')
+  const head=el('div',null,'catTop')
+  const field=el('input')
+  field.type='search';field.placeholder='搜尋分類';field.setAttribute('aria-label','搜尋分類')
+  const search=el('label',null,'search')
+  search.append(icon('glass'),field)
+  head.append(option('','全部分類',found.length,'catAll'),search)
+  const blocks=el('div',null,'catBlocks')
+  const footer=el('div',null,'catFooter')
+  const summary=el('span')
+  footer.append(summary)
+  if(view==='all'&&!picking&&!document.body.classList.contains('offlineShelf')){
+    const edit=button('整理分類',organize)
+    edit.id='organize';edit.prepend(icon('pen'));footer.append(edit)
+  }
+  const extra=[...names].filter(n=>!topics.some(t=>t[2].includes(n)))
+  let expanded=topics.find(([title,,keys])=>title===category||keys.includes(category))?.[0]
+  const draw=()=>{
+    const q=field.value.trim().normalize('NFKC').toLowerCase()
+    let sections=0,n=0
+    blocks.replaceChildren()
+    for(const [title,symbol,keys] of [...topics,['其他','spines',extra]]){
+      const available=keys.filter(k=>names.has(k))
+      const visible=available.filter(k=>title.includes(q)||k.toLowerCase().includes(q))
+      if(!visible.length)continue
+      const group=el('section')
+      if(title!=='其他'){
+        const count=available.reduce((sum,k)=>sum+total(k),0)
+        // Compact screens show a single expandable topic at a time. Searching
+        // reveals matching categories immediately, even in a closed section.
+        if(!q){
+          const fold=button('',()=>{
+            expanded=expanded===title?null:title
+            for(const b of blocks.querySelectorAll('.catFold'))
+              b.setAttribute('aria-expanded',String(b===fold&&expanded===title))
+            group.scrollIntoView({block:'nearest'})
+          },'catFold')
+          fold.setAttribute('aria-expanded',String(expanded===title))
+          fold.setAttribute('aria-controls','topic-'+symbol)
+          const label=el('span')
+          label.append(el('strong',title),el('span',available.slice(0,2).join('、')+(available.length>2?' 等':'')))
+          fold.setAttribute('aria-label',title+'，'+count+' 本')
+          fold.append(icon(symbol),label,el('small',count+' 本'),icon('right'))
+          group.append(fold)
+        }
+        const heading=option(title,title,count,'catTopic')
+        heading.prepend(icon(symbol));group.append(heading)
+        sections++
+      }
+      const children=el('div',null,'catChildren')
+      children.id='topic-'+symbol
+      for(const name of visible)children.append(option(name,name,total(name),'catItem'))
+      group.append(children);blocks.append(group)
+      n+=visible.length
+    }
+    summary.textContent=sections+' 個主題 · '+n+' 個分類'
+    if(!n)blocks.append(el('p','找不到這個分類，請換個關鍵字。'))
+    blocks.scrollTop=0
+  }
+  field.oninput=draw
+  draw()
+  browser.append(head,blocks,footer)
+  dialog('瀏覽分類',browser)
+  blocks.querySelector('[aria-pressed=true]')?.closest('section')?.scrollIntoView({block:'nearest'})
+}
+$('resetFilters').onclick=()=>{
+  $('query').value=$('format').value=$('series').value=category=''
+  limit=48;render();$('browseCats').focus()
+}
 function render() {
   const current=destinations()
   const shelf=new Set(groups[0].books)
@@ -481,6 +576,7 @@ function render() {
   $('samples').hidden=!!recent||!!current
   $('try').hidden=!books.length||!!current
   $('shelfTitle').textContent=current?.name||(recent?'全部書庫':'試讀書架')
+  $('shelfTitle').hidden=!!recent&&(!current||view==='shelf')
   const q=$('query').value.normalize('NFKC').toLowerCase().trim()
   const series=$('series'), selected=series.value
   const names=[...new Set(sorted.map(b=>b.series).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-TW'))
@@ -489,23 +585,17 @@ function render() {
   const found=sorted.filter(b=> (!series.value || b.series===series.value) &&
     (!$('format').value || b.format.toUpperCase()===$('format').value) &&
     [b.title,b.author,b.category,b.format,b.series,b.reason].join(' ').normalize('NFKC').toLowerCase().includes(q))
-  const cats=$('cats')
-  cats.replaceChildren()
-  if (category && !sorted.some(b=>b.category===category)) category=''
-  if (recent) for (const name of ['',...categories]) {
-    const total=found.filter(b=>!name||b.category===name).length
-    if (name && !total && category!==name) continue
-    const filter=button((name||'全部')+' '+total,()=>{category=name;limit=48;render()},category===name?'chosen':'')
-    filter.setAttribute('aria-pressed',String(name===category))
-    cats.append(filter)
-  }
-  const list=found.filter(b=>!category||category===b.category)
+  if(category&&!sorted.some(matchesCategory))category=''
+  $('browseCats').onclick=()=>browseCategories(found,sorted)
+  $('browseCats').querySelector('span').textContent=category||'全部分類'
+  $('browseCats').classList.toggle('filtered',!!category)
+  const list=found.filter(matchesCategory)
   if ($('sort').value==='title') list.sort((a,b)=>a.title.localeCompare(b.title,'zh-TW'))
   if ($('sort').value==='new') list.sort((a,b)=>b.created-a.created)
   if (series.value) list.sort((a,b)=>(a.volume||Infinity)-(b.volume||Infinity))
   setBatchUI(list)
-  $('organize').hidden=!books.length||!!current||picking
-  $('count').textContent=books.length?list.length+' 本':''
+  $('filtered').hidden=!recent||!(category||q||series.value||$('format').value)
+  $('count').textContent=(category?category+' · ':'')+'找到 '+list.length+' 本'
   $('empty').hidden=list.length>0||(!recent&&!current)
   if(!$('empty').hidden){
     if(recent)$('empty').textContent='沒有符合的書，請換個關鍵字或格式。'
@@ -550,6 +640,7 @@ async function refresh() {
     document.body.classList.toggle('cloudShelf',cloud)
     $('sourceLine').hidden=!cloud
     $('offlineBar').hidden=!cloud
+    $('offlineBar').classList.toggle('idle',$('offlineStatus').textContent==='尚未開啟離線閱讀')
     $('status').textContent=cloud?'更新書架':state.mode || (preview?'本機試用':'已同步')
     $('storage').textContent=state.location || (preview?'本機試用版 · 書籍只存放在這台電腦':'私人書庫 · 書籍與筆記儲存在自己的伺服器')
     $('logout').hidden=preview
@@ -671,7 +762,6 @@ $('folder').onchange=safe(async()=>{
   dialog('匯入資料夾',el('p','含子資料夾共找到 '+selected.length+' 個書檔。會依書目資料重新分類並略過相同檔案，原本的資料夾不會變動。'),...choices)
 })
 for(const field of ['query','format','sort','series']) $(field).oninput=()=>{
-  if(field==='series'||field==='format'||field==='query') category=''
   limit=48;render()
 }
 document.ondragover=e=>e.preventDefault()
@@ -749,7 +839,7 @@ $('help').onclick=()=>dialog('使用吉米書房',...[
     '若選「在這台裝置閱讀」，書籍和筆記只存放在這個瀏覽器，清除網站資料會一併移除。',
     '搬移私人書庫時請在電腦連結 Google Drive，按「匯入書籍」選取搬移包。核對帳號和本數後再確認，完成前請保持畫面開啟。']:[]),
   '一次選取多本書或整包 ZIP，也可以直接拖進書架。電腦可用「匯入資料夾」只選 EPUB。每本上限 256 MB，支援沒有 DRM 的 EPUB、MOBI 和未加密 PDF。',
-  '在全部書庫按「整理分類」，可先檢視並調整分類建議，再一次儲存。會保留手動分類。匯入時自動分類。點書名下方的分類可修改，重新匯入同一檔案會保留原有設定。',
+  '按「全部分類」可選整個主題或單一分類，再搭配搜尋與格式篩選。按「清除篩選」回到全部結果。要調整書籍分類，在全部書庫開啟分類面板，按「整理分類」即可預覽建議。手動分類會保留。',
   '閱讀時長按或拖曳選字，再按「畫線摘錄」。右上角的筆記圖示可以新增想法、回到原文或匯出重點。圖片式 PDF 可寫整頁筆記。',
   '在 Safari 分享選單或 Chrome 選單選「加入主畫面」。首次使用請保持連線。'
 ].map(t=>el('p',t)))
