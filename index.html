@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./rooms.css">
 <link rel="stylesheet" href="./center.css">
+<link rel="stylesheet" href="./reading.css">
 <script type="module" src="./install.js"></script>
 <link rel="modulepreload" href="./common.js">
 <link rel="modulepreload" href="./classify.js">
@@ -71,7 +72,7 @@
 </svg>
 <header class="nav wrap">
   <div class="brand"><img src="./icon-180.png" width="48" height="48" alt=""><div>吉米書房<small>GIMMY BOOKS</small></div>
-    <button id="version" title="檢查吉米書房更新"><b>v1.1.0</b><span>檢查更新</span></button>
+    <button id="version" title="檢查吉米書房更新"><b>v1.2.0</b><span>檢查更新</span></button>
   </div>
   <div class="navActions">
     <button id="refresh" title="更新書架" aria-label="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
@@ -146,6 +147,7 @@
     <section id="clipRoom" hidden aria-labelledby="clipTitle">
       <div class="roomHeading"><h1 id="clipTitle">我的摘錄</h1><span id="clipTotal" role="status"></span></div>
       <label class="search"><svg><use href="#glass"/></svg><input type="search" id="clipQuery" aria-label="搜尋摘錄" placeholder="搜尋畫線、筆記、書名或作者"></label>
+      <div id="clipTools"></div>
       <div id="clipFeed"></div>
     </section>
     <section id="meRoom" hidden aria-label="我的閱讀"></section>
@@ -213,16 +215,23 @@
   <header class="bar">
     <button id="back" aria-label="回書架"><svg><use href="#left"/></svg><span>書架</span></button>
     <div class="readTitle"><strong id="title"></strong><small id="saved" aria-live="polite"></small></div>
-    <button id="toc" aria-label="章節目錄"><svg><use href="#list"/></svg></button>
-    <button id="notes" aria-label="重點與筆記"><svg><use href="#pen"/></svg></button>
+    <div class="readingTools">
+    <button id="toc" data-short="目錄" aria-label="章節目錄"><svg><use href="#list"/></svg></button>
+    <button id="notes" data-short="筆記" aria-label="重點與筆記"><svg><use href="#pen"/></svg></button>
+    <button id="bookmark" data-short="書籤" aria-label="加入書籤" title="加入書籤"><svg><use href="#markIcon"/></svg></button>
+    <button id="findText" data-short="搜尋" aria-label="書內搜尋" title="書內搜尋"><svg><use href="#glass"/></svg></button>
+    <button id="appearance" data-short="設定" aria-label="閱讀設定" title="閱讀設定"><svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button>
+    </div>
     <button id="smaller" aria-label="縮小">A−</button><button id="bigger" aria-label="放大">A+</button>
     <button id="theme" aria-label="切換夜間模式"><svg><use href="#moon"/></svg></button>
   </header>
   <div id="stage"></div>
-  <div id="selection" hidden><button id="mark">畫線摘錄</button><button id="annotate">加筆記</button></div>
+  <button id="focusMeter" aria-label="顯示工具列" hidden></button>
+  <div id="selection" hidden><div id="swatches"></div><button id="mark">畫線摘錄</button><button id="annotate">加筆記</button></div>
   <div class="bar bottom">
     <button id="prev" aria-label="上一頁"><svg><use href="#left"/></svg></button>
     <input id="seek" type="range" min="0" max="1000" value="0" aria-label="閱讀進度">
+    <button id="jumpPDF" aria-label="跳至指定頁碼" hidden>跳頁</button>
     <output id="page"></output>
     <button id="next" aria-label="下一頁"><svg><use href="#right"/></svg></button>
   </div>

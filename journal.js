@@ -29,7 +29,7 @@ export function journal(entries,ids){
     if(kind==='goal'&&/^\d{4}$/.test(gen)){result.goals[gen]=v;continue}
     const book=ids.get(gen)
     if(!book)continue
-    if(kind==='mark')result.clips.push({book,id:v.id,quote:v.quote,note:v.note,label:v.label??v.anchor?.label,updated:v.updated})
+    if(kind==='mark'&&v.anchor?.kind!=='bookmark')result.clips.push({book,id:v.id,color:v.anchor?.color,tags:v.anchor?.tags,quote:v.quote,note:v.note,label:v.label??v.anchor?.label,updated:v.updated})
     if(kind==='finish')result.finished[book]=v
     if(kind==='time'&&dateOK(day)&&Number.isFinite(v.ms)){
       result.days[day]=(result.days[day]||0)+v.ms

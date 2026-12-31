@@ -1,0 +1,78 @@
+/* Tools stay outside the page canvas, preserving the book's own text layer. */
+body[data-scene] #reader:is(.dark,:not(.dark)){background:var(--sheet);color:var(--type)}
+body[data-scene] #reader:not(.dark) #stage.pdf{background:var(--sheet)}
+#reader.dark .bar{color:var(--type);background:var(--sheet)}
+.readingTools{display:flex;align-items:center}
+#bookmark[aria-pressed=true] svg{fill:currentColor;color:var(--tab)}
+#reader .bar button{padding-inline:10px}
+#reader .bar #jumpPDF{font-size:13px;border:1px solid var(--line);padding:5px 9px;min-height:34px}
+#reader.immersed{grid-template-rows:0 minmax(0,1fr) 0;padding-block:env(safe-area-inset-top) calc(24px + env(safe-area-inset-bottom))}
+.immersed .bar{visibility:hidden;overflow:hidden;pointer-events:none}
+#focusMeter{position:absolute;bottom:env(safe-area-inset-bottom);justify-self:center;min-height:24px;padding:0 14px;color:var(--type);opacity:.7;font-size:12px}
+#stage.pdf{touch-action:pan-x pan-y;overflow-anchor:none;overscroll-behavior:contain}
+#stage.pdf.continuous .paper+.paper{margin-top:14px}
+#stage.pdf.continuous .paper:empty:before{position:absolute;top:48%;width:100%;text-align:center;content:attr(aria-label);color:#667085}
+.ink i,.findSpot{background:color-mix(in srgb,var(--swatch,#ffbd38) 40%,transparent);border-bottom:2px solid var(--swatch,#ffbd38)}
+.findSpot{position:absolute;pointer-events:none;outline:2px solid #c97b18}
+body:has(#selection:not([hidden])) #toast{visibility:hidden}
+#selection{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;max-width:96vw;border:1px solid #ffffff32}
+#selection #mark{color:#ffdf96}
+.swatches{display:flex;gap:3px;align-items:center}
+.swatches button{position:relative;width:39px;height:41px;min-height:40px;padding:0}
+.swatches button:before,.markLabels span:first-child:before,.colorNames label:before{display:block;content:"";height:23px;width:23px;border-radius:50%;background:var(--swatch)}
+.swatches [aria-pressed=true]:before{outline:1px solid currentColor;outline-offset:3px}
+.swatches button:hover:before{transform:scale(1.12)}
+.markLabels{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0 3px}
+.markLabels span{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink);background:var(--soft);border-radius:8px;padding:4px 8px;overflow-wrap:anywhere}
+.markLabels span:first-child:before{width:10px;height:10px}
+.markLabels span:not(.colorChip):before{display:none}
+#clipTools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 14px;font-size:14px;align-items:center}
+#clipTools select{max-width:100%}
+#clipTools button:last-child{margin-left:auto}
+body[data-scene] :is(.clipCard,.note) blockquote{border-left:3px solid var(--swatch,var(--edge));padding-inline-start:14px;background:color-mix(in srgb,var(--swatch,var(--edge)) 13%,var(--surface));color:var(--ink)}
+.bookmarkRow small{color:var(--tab);font-weight:bold}
+#dialog [aria-label="摘錄標籤"],#dialog [aria-label="書籤名稱"],#dialog textarea{width:100%;margin-top:12px}
+.colorNames{display:grid;gap:10px;margin-block:16px}
+.colorNames label{display:grid;align-items:center;gap:9px;grid-template-columns:24px 4em minmax(0,1fr)}
+.findBox{display:flex;gap:10px}
+.findBox input{flex:1}
+.findResults{display:grid;grid-template-columns:minmax(0,1fr);max-height:53dvh;overflow:auto;overscroll-behavior:contain}
+.findHit{display:block;border-top:1px solid var(--line);border-radius:0;text-align:left;overflow-wrap:anywhere;padding:12px 4px}
+.findHit small{display:block;color:var(--tab);font-weight:700}
+.findHit span{font-weight:400;font-size:15px;line-height:1.8}
+.findHit mark{background:#ffda84;color:#30230a;border-radius:3px}
+#dialog:has(.readingPrefs){width:min(96vw,520px);max-height:94dvh;padding:20px 22px}
+.readingPrefs{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-height:calc(92dvh - 178px);overflow:auto;overscroll-behavior:contain;padding:3px}
+.readingPrefs fieldset{border:0;margin:0;min-width:0;padding:0;display:flex;gap:6px}
+.readingPrefs legend{padding:0;margin-bottom:5px;color:var(--muted);font-size:13px;letter-spacing:.04em}
+.readingPrefs button{flex:1;font-size:14px;min-height:41px;padding:7px 4px;background:var(--soft);border:1px solid var(--line)}
+.readingPrefs fieldset:not(.pref-paper) button[aria-pressed=true]{background:var(--action);color:var(--on-action);border-color:var(--action)}
+.pref-paper button[aria-pressed=true]{outline:2px solid var(--tab);outline-offset:1px}
+.pref-font button:first-of-type{font-family:var(--serif)}
+.readingPrefs label{display:grid;grid-template-columns:3em minmax(0,1fr) 55px;align-items:center;gap:8px;font-size:14px}
+.readingPrefs input{min-height:26px;width:100%;padding:0;accent-color:var(--tab)}
+.readingPrefs output{text-align:right;font-variant-numeric:tabular-nums}
+.readingPrefs label.wake{grid-template-columns:22px 1fr}
+.readingPrefs small{color:var(--muted)}
+.readingPrefs+.actions{margin-top:14px}
+@media(max-width:700px){
+  #reader header.bar{flex-wrap:wrap;padding-bottom:3px}
+  #reader .readTitle{margin:0 6px}
+  #reader .bar button{padding:6px;min-width:38px}
+  #reader .readingTools{order:5;flex-basis:100%;justify-content:space-around;border-top:1px solid var(--line);margin-top:3px}
+  #reader .readingTools button{flex:1;font-size:12px;gap:5px}
+  #reader .readingTools button:after{content:attr(data-short)}
+  #reader .bottom{gap:5px}
+  #clipTools select{flex:1 1 42%;font-size:14px}
+  #clipTools button{padding-inline:8px}
+  #dialog:has(.readingPrefs){padding:14px}
+  .readingPrefs{gap:12px}
+  .readingPrefs button{font-size:13px}
+  #selection{width:235px;padding:4px}
+  #selection .swatches{flex-basis:100%;justify-content:center}
+}
+@media(max-width:360px){
+  #reader .readingTools button{padding-inline:1px;gap:4px}
+  #reader .readingTools svg{width:17px}
+  .readingPrefs button{padding-inline:1px;font-size:12px}
+}

@@ -1,5 +1,8 @@
 import { $, el, button, dialog, closeDialog, toast, safe, api, path, put, flatten, openPDF, percent, web } from './common.js'
 
+import { preferences,paint,persist,gestures,setDirection,keepAwake,settings,focusMode } from './reading.js'
+import { findText } from './find.js'
+import { PDFView } from './pdf-view.js'
 import { ReadingClock } from './journal.js'
 
 async function readingState(url){
@@ -52,10 +55,14 @@ export async function read(book,refresh,{clip,edit,finish}={}) {
       const {doc,pdf}=await openPDF(file)
       if (current!==r) { await doc.loadingTask.destroy();return }
       r.doc=doc;r.lib=pdf;r.marks.watch(document)
+      r.pdfView=new PDFView(r)
+      gestures(r,stage)
       await r.drawPDF(anchor?.page||fresh.position?.page||1)
     } else await r.openText(file,anchor?.cfi)
     if (current!==r) return
     r.ready=true
+    r.marks.indicate()
+    keepAwake(r)
     r.track()
     r.controls(true)
     status('已同步')
@@ -78,9 +85,16 @@ class Reader {
     this.zoom=1
     this.label='開頭'
     this.ready=false
-    this.night=localStorage.getItem('leaf-night')==='1'
-    $('reader').classList.toggle('dark',this.night)
+    this.options=preferences()
+    $('reader').classList.remove('immersed')
+    $('focusMeter').hidden=true
     $('reader').hidden=false
+    $('jumpPDF').hidden=!this.pdf
+    $('jumpPDF').onclick=()=>this.pdfView.jump()
+    $('findText').onclick=()=>findText(this)
+    $('appearance').onclick=()=>settings(this)
+    $('focusMeter').onclick=()=>focusMode(this,false)
+    paint(this)
     $('title').textContent=book.title
     $('page').textContent=''
     $('seek').value=0
@@ -96,10 +110,10 @@ class Reader {
     $('bigger').onclick=safe(()=>this.resize(1))
     $('smaller').onclick=safe(()=>this.resize(-1))
     $('theme').onclick=()=>{
-      this.night=!this.night
-      localStorage.setItem('leaf-night',this.night?'1':'0')
-      $('reader').classList.toggle('dark',this.night)
-      this.style()
+      if(!this.night)this.lastPaper=this.options.paper
+      this.options.paper=this.night?(this.lastPaper??1):3
+      persist(this)
+      paint(this)
     }
     $('toc').onclick=()=>this.contents()
     $('seek').onchange=safe(async()=>{
@@ -112,7 +126,7 @@ class Reader {
     status('開書中…')
   }
   controls(ready) {
-    for(const id of ['next','prev','theme','seek','notes','toc','smaller','bigger']) $(id).disabled=!ready
+    for(const id of ['next','prev','theme','seek','notes','toc','smaller','bigger','appearance','findText','bookmark','jumpPDF']) $(id).disabled=!ready
     if (ready && this.pdf) {
       $('next').disabled=this.page===this.doc.numPages
       $('prev').disabled=this.page===1
@@ -125,6 +139,7 @@ class Reader {
     const pause=()=>{this.clock.pause(Date.now());write()}
     const options={signal:this.events.signal}
     document.addEventListener('visibilitychange',()=>document.hidden?pause():resume(),options)
+    document.addEventListener('visibilitychange',()=>keepAwake(this),options)
     window.addEventListener('pagehide',pause,options)
     window.addEventListener('pageshow',resume,options)
     this.watchInput(document)
@@ -140,6 +155,7 @@ class Reader {
       doc.addEventListener(type,resume,{passive:true,signal:this.events.signal})
   }
   async openText(file,location) {
+    this.file=file
     status('解析書籍…')
     const view=this.view=el('foliate-view')
     stage.append(view)
@@ -152,12 +168,14 @@ class Reader {
     this.marks.connect(view)
     view.addEventListener('external-link',e=>e.preventDefault())
     view.addEventListener('load',e=>{
+      setDirection(this,e.detail.doc)
+      gestures(this,e.detail.doc)
       e.detail.doc.addEventListener('keydown',key)
       this.watchInput(e.detail.doc)
       if(!this.ready && current===this)status('排版中…')
     })
     view.addEventListener('relocate',({detail:d})=>{
-      if (current!==this) return
+      if (current!==this||view!==this.view) return
       const i=d.section?.current??0, n=d.section?.total||view.book.sections.length
       let cfi=d.cfi
       if(d.range) {
@@ -169,15 +187,22 @@ class Reader {
       const fraction=fixed || !Number.isFinite(d.fraction)?(i+1)/n:clamp(d.fraction,0,1)
       this.label=fixed?'第 '+(i+1)+' 頁':(d.tocItem?.label||'第 '+(i+1)+' 節').slice(0,120)+' · '+percent(fraction)
       $('page').textContent=fixed?(i+1)+' / '+n:percent(fraction)
+      const renderer=view.renderer
+      const left=!fixed&&!renderer.scrolled&&Number.isFinite(renderer.pages)?Math.max(0,renderer.pages-2-renderer.page):0
+      $('focusMeter').textContent=$('page').textContent+(left?' · 本章剩 '+left+' 頁':'')
       $('seek').value=Math.round((fixed?i/Math.max(n-1,1):fraction)*1000)
       if (this.position?.cfi===cfi) return
       this.position={cfi,fraction}
+      this.marks.indicate()
       if(this.ready) this.queue()
     })
-    view.renderer.setAttribute('margin','18px')
+    if(!this.boundStage){
+      gestures(this,stage)
+      this.boundStage=true
+    }
     view.renderer.setAttribute('max-column-count','1')
     view.renderer.setAttribute('max-inline-size','760px')
-    this.style()
+    paint(this)
     let lastLocation=location||this.book.position?.cfi
     // A fixed-layout spine may reuse the same resource on several pages.
     if (view.isFixedLayout && lastLocation) {
@@ -193,15 +218,24 @@ class Reader {
     } finally {clearTimeout(deadline)}
     if (!this.position) throw Error('沒有可讀取的內容')
   }
-  style() {
-    if (!this.view || this.view.isFixedLayout) return
-    this.view.renderer.setStyles?.(`
-      html,body {font-size:${this.font}px!important;color:${this.night?'#e1dfd2':'#302f29'}!important;background:transparent!important}
-      body {font-family:"Songti TC","Noto Serif TC",serif!important}
-      p,li,blockquote {line-height:1.9!important;overflow-wrap:anywhere}
-      p {margin-block:1em}
-      img,svg {max-width:100%}
-      ${this.night?'body * {color:inherit!important;background-color:transparent!important}':''}`)
+  async reflow(){
+    const location=this.position?.cfi
+    this.ready=false
+    this.controls(false)
+    this.marks.clear()
+    this.view.close()
+    this.view.book?.destroy?.()
+    stage.replaceChildren()
+    try{
+      await this.openText(this.file,location)
+      if(current!==this)return
+      this.ready=true
+      this.controls(true)
+      status('已同步')
+    }catch{
+      await this.close()
+      toast('重新排版失敗，請重新開啟書籍')
+    }
   }
   contents() {
     let toc=flatten(this.view.book.toc).filter(x=>x.href)
@@ -211,42 +245,10 @@ class Reader {
       await this.view.goTo(item.href)
     },'chapter')))
   }
-  async drawPDF(page) {
-    const serial=this.drawId=(this.drawId||0)+1
-    const n=clamp(page,1,this.doc.numPages)
-    const p=await this.doc.getPage(n)
-    if(current!==this || serial!==this.drawId) return
-    const base=p.getViewport({scale:1})
-    const scale=Math.min((stage.clientWidth-16)/base.width,(stage.clientHeight-16)/base.height)*this.zoom
-    const vp=p.getViewport({scale})
-    const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt(8000000/vp.width/vp.height))
-    const wrap=el('div',null,'paper'), c=el('canvas'), ink=el('div',null,'ink'), layer=el('div',null,'textLayer')
-    wrap.style.width=vp.width+'px';wrap.style.height=vp.height+'px'
-    wrap.style.setProperty('--total-scale-factor',vp.scale*vp.userUnit)
-    c.width=Math.floor(vp.width*ratio); c.height=Math.floor(vp.height*ratio)
-    wrap.append(c,ink,layer)
-    await p.render({canvasContext:c.getContext('2d'),viewport:vp,transform:[ratio,0,0,ratio,0,0]}).promise
-    if (current!==this||serial!==this.drawId) return
-    this.marks.clear()
-    stage.replaceChildren(wrap)
-    stage.scrollTo(0,0)
-    this.page=n
-    this.label='第 '+n+' 頁'
-    const changed=this.position?.page!==n
-    this.position={page:n,fraction:n/this.doc.numPages}
-    $('page').textContent=n+' / '+this.doc.numPages
-    $('seek').value=Math.round((n-1)/Math.max(1,this.doc.numPages-1)*1000)
-    this.marks.redraw()
-    if(this.ready) { this.controls(true);if(changed) this.queue() }
-    try {
-      const content=await p.getTextContent()
-      await new this.lib.TextLayer({textContentSource:content,container:layer,viewport:vp}).render()
-      if(!content.items.length && changed) toast('本頁沒有文字層，可以用右上角的筆記記錄想法')
-    } catch {toast('本頁無法選字，仍可寫整頁筆記')}
-  }
+  drawPDF(page){return this.pdfView.show(page)}
   async resize(delta) {
     if (this.pdf) {
-      this.zoom=clamp(this.zoom+delta*.25,.75,3)
+      this.zoom=clamp(this.zoom+delta*.25,.65,4)
       await this.drawPDF(this.page)
     } else if (this.view.isFixedLayout) {
       this.zoom=clamp(this.zoom+delta*.25,1,4)
@@ -255,14 +257,17 @@ class Reader {
     } else {
       this.font=clamp(this.font+delta*2,14,36)
       localStorage.setItem('leaf-font',this.font)
-      this.style()
+      paint(this)
     }
   }
   async turn(d) {
     if(!this.ready) return
     this.marks.clear()
     if(this.pdf) await this.drawPDF(this.page+d)
-    else await (d>0 ? this.view.next() : this.view.prev())
+    else if(!this.turning){
+      this.turning=d>0?this.view.next():this.view.prev()
+      try{await this.turning}finally{this.turning=null}
+    }
   }
   queue() {
     this.dirty=true
@@ -316,6 +321,7 @@ class Reader {
     this.ready=false
     clearInterval(this.interval)
     this.events.abort()
+    keepAwake(this)
     const saved=this.clock?.checkpoint().catch(()=>toast('這次閱讀時間未能儲存'))
     if(!navigator.onLine)await saved
     current=null
@@ -332,7 +338,10 @@ class Reader {
 }
 function key(e) {
   if (!current?.ready || $('dialog').open || e.target?.tagName==='INPUT' || e.metaKey || e.altKey || e.ctrlKey) return
-  if (e.key==='Escape') safe(()=>current.close())()
+  if (e.key==='Escape'){
+    if(!$('focusMeter').hidden)focusMode(current,false)
+    else safe(()=>current.close())()
+  }
   if (['ArrowLeft','ArrowRight'].includes(e.key)) {e.preventDefault();safe(()=>current.turn(e.key==='ArrowLeft'?-1:1))()}
 }
 window.addEventListener('keydown',key)

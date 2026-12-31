@@ -1,3 +1,4 @@
+import { clipTools,decorate,tagsOf,colorName } from './colors.js'
 import { $,button,el,dialog,closeDialog,percent,put,toast } from './common.js'
 import { dayKey,report } from './journal.js'
 
@@ -99,13 +100,14 @@ function stats(ctx){
 function clips(ctx){
   const {data,byId,open}=ctx
   const search=$('clipQuery'),feed=$('clipFeed')
-  let limit=36
+  let limit=36,matched=[]
+  const accept=clipTools(data.clips,()=>{limit=36;update()},()=>matched.map(m=>({...m,title:byId.get(m.book)?.title})))
   function update(){
     const q=trimmed(search.value).split(/\s+/)
-    const list=data.clips.filter(m=>{
+    const list=matched=data.clips.filter(m=>{
       const book=byId.get(m.book)
-      if(!book)return false
-      const text=trimmed([book.title,book.author,m.label,m.quote,m.note].join(' '))
+      if(!book||!accept(m))return false
+      const text=trimmed([book.title,book.author,m.label,m.quote,m.note,m.quote?colorName(m.color||"yellow"):"",...tagsOf(m.tags).map(t=>"#"+t)].join(' '))
       return q.every(t=>text.includes(t))
     })
     $('clipTotal').textContent=list.length+' 則'
@@ -114,6 +116,7 @@ function clips(ctx){
     for(const m of list.slice(0,limit)){
       const b=byId.get(m.book),item=el('section',null,'clipCard')
       item.append(el('h3',b.title),el('small',[m.label,m.updated&&new Date(m.updated).toLocaleDateString('zh-TW')].filter(Boolean).join(' · ')))
+      decorate(item,m.quote,m.color,m.tags)
       if(m.quote)item.append(el('blockquote',m.quote))
       if(m.note)item.append(el('p',m.note))
       item.append(button('回到原文',()=>open(b,m.id),'softAction'))

@@ -45,7 +45,7 @@ export function syncCenter(shelf,refresh){
       const rows=el('ul',null,'centerList')
       for(const [key,{row}] of pending){
         const [type,gen]=key.split('/')
-        const name=type==='time'?'閱讀時間':type==='progress'?'閱讀進度':row[2]?'畫線或筆記':'刪除畫線或筆記'
+        const name=type==='time'?'閱讀時間':type==='progress'?'閱讀進度':row[2]?.anchor?.kind==='bookmark'?'書籤':row[2]?'畫線或筆記':'刪除書籤、畫線或筆記'
         rows.append(entry(titles.get(gen)||'原書已移出書架',name+' · '+stamp(row[0])))
       }
       info.append(rows,el('p','紀錄保存在這台裝置。連網後請保持書房開啟，完成前請勿清除網站資料。'))

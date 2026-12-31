@@ -5,19 +5,20 @@ const current=$('version').querySelector('b').textContent.slice(1)
 
 function history(){
   const section=el('section',null,'releaseNotes')
-  section.append(el('h3','更新紀錄'),el('b','v1.1.0　隨身書房'))
+  section.append(el('h3','更新紀錄'),el('b','v1.2.0　沉浸閱讀'))
   const list=el('ul')
   for(const line of [
-    '登入頁和「我的」可安裝書房，或查看加入主畫面的步驟。',
-    '登入後先顯示上次的書架，同步期間可先找書。',
-    '同步中心可看上次同步時間、待傳紀錄和失敗原因。',
-    '離線管理可查看容量、單本下載狀態及重試。',
-    '掃描新書時可繼續閱讀，已收錄和同批重複分開計算。',
-    '點版本號即可查看這份更新紀錄。'
+    '點中央收起或顯示工具列，輕點兩側翻頁。',
+    '閱讀設定可調整底色、字型、行距、段距、邊距、排版、捲動與螢幕常亮。',
+    '五色畫線與標籤可跨書篩選，支援批次匯出 Markdown。',
+    '搜尋書中關鍵字，從前後文直接回到原文。',
+    '一鍵加入書籤，可重新命名並同步到其他裝置。',
+    'PDF 支援雙指縮放、符合頁寬、連續捲動和指定頁碼。'
   ])list.append(el('li',line))
   const older=el('details')
   older.append(el('summary','過去版本'))
   for(const [version,description] of [
+    ['1.1.0','手機安裝、快速啟動、同步中心、離線管理、背景掃描和更新紀錄'],
     ['1.0.0','個人首頁、跨書摘錄、年度目標和閱讀統計'],
     ['0.9.1','獨立雜誌分類和期刊辨識'],
     ['0.9.0','六大主題、分類搜尋和條件篩選'],
