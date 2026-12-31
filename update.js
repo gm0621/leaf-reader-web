@@ -3,6 +3,35 @@ import { register,apply,latestRelease } from './release.js'
 
 const current=$('version').querySelector('b').textContent.slice(1)
 
+function history(){
+  const section=el('section',null,'releaseNotes')
+  section.append(el('h3','更新紀錄'),el('b','v1.1.0　隨身書房'))
+  const list=el('ul')
+  for(const line of [
+    '登入頁和「我的」可安裝書房，或查看加入主畫面的步驟。',
+    '登入後先顯示上次的書架，同步期間可先找書。',
+    '同步中心可看上次同步時間、待傳紀錄和失敗原因。',
+    '離線管理可查看容量、單本下載狀態及重試。',
+    '掃描新書時可繼續閱讀，已收錄和同批重複分開計算。',
+    '點版本號即可查看這份更新紀錄。'
+  ])list.append(el('li',line))
+  const older=el('details')
+  older.append(el('summary','過去版本'))
+  for(const [version,description] of [
+    ['1.0.0','個人首頁、跨書摘錄、年度目標和閱讀統計'],
+    ['0.9.1','獨立雜誌分類和期刊辨識'],
+    ['0.9.0','六大主題、分類搜尋和條件篩選'],
+    ['0.8.1','修正離線筆記同時編輯的副本識別'],
+    ['0.8.0','書架自動下載與離線閱讀，連線後同步'],
+    ['0.7.1','更新私人書庫名稱，縮短開書等待時間'],
+    ['0.7.0','批次選書、整頁主題和分類預覽'],
+    ['0.6.1','新增舊快取也能開啟的更新入口'],
+    ['0.6.0','我的書架、自訂書單和版本檢查']
+  ])older.append(el('p','v'+version+'　'+description))
+  section.append(list,older)
+  return section
+}
+
 export function setupUpdates(blocked){
   if('serviceWorker' in navigator)register().catch(()=>toast('這個瀏覽器無法安裝書房'))
   const trigger=$('version')
@@ -11,7 +40,7 @@ export function setupUpdates(blocked){
     const status=el('p','正在檢查吉米書房 v'+current+'…')
     status.setAttribute('role','status')
     const actions=el('div',null,'actions')
-    dialog('檢查更新',status,actions)
+    dialog('檢查更新',status,actions,history())
     trigger.disabled=true
     try{
       const latest=await latestRelease()

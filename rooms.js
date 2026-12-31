@@ -228,6 +228,7 @@ export function drawRooms(ctx){
   $('homeFeed').hidden=room!=='home'
   $('clipRoom').hidden=room!=='clips'
   $('meRoom').hidden=room!=='me'
+  $('installSlot').hidden=room!=='me'
   $('catalog').hidden=room!=='catalog'
   $('hero').hidden=room!=='home'
   const {week,streak}=report(data)

@@ -421,6 +421,7 @@ function manage(book) {
     toast('已移到「'+book.category+'」')
   },'primary')
   const remove=button('從書庫移除',()=>{
+    if(scanning)return toast('請先等掃描完成，或按「停止掃描」')
     const where=document.body.classList.contains('deviceLibrary')?'這台裝置將':'所有裝置都會'
     const info=book.linked?'來源檔案會保留。若未把它移出「吉米書房」，下次掃描會重新加入。':'匯入前的原始檔會保留。'
     dialog('移除這本書？',el('p',where+'移除《'+book.title+'》和它的進度、畫線及筆記。'+info),
@@ -660,12 +661,30 @@ function releaseCovers(){
 }
 let cached=new Set()
 document.addEventListener('offline-books',e=>{cached=e.detail})
-async function refresh() {
+// Navigation and search can use the preview. Never edit an out-of-date row.
+document.addEventListener('click',e=>{
+  if($('quickNotice').hidden||!e.target.closest('button')||e.target.closest('dialog'))return
+  if(e.target.closest('#goHome,#allBooks,#myShelf,#sideLists,#views,#resetFilters,#more,#scenery'))return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  toast('正在核對最新進度，請稍候再操作')
+},true)
+async function refresh(startup) {
   if (loading || busy || saving || active() || $('dialog').open) return
   loading=true
   try {
     const state=await api('/api/session')
     preview=state.preview
+    if(startup?.account&&startup.books?.length&&state.mode==='Google Drive'){
+      books=startup.books
+      groups=startup.collections
+      data=journal([],new Map())
+      cloud=true
+      $('quickNotice').hidden=false
+      document.body.classList.add('warming')
+      show('library')
+      render()
+    }
     let after='', all=[], collections,nextJournal
     do {
       const batch=await api('/api/books?after='+after)
@@ -698,11 +717,17 @@ async function refresh() {
   } catch(e) {
     $('status').textContent='尚未連線'
     if (e.status===401) { show('login');if(web)$('refresh').hidden=true }
+    else if(cloud&&!$('library').hidden&&$('quickNotice').hidden)toast(e.message+'，請至同步中心重試')
     else { show('notice'); $('notice').querySelector('p').textContent=e.message }
-  } finally { loading=false }
+  } finally {
+    loading=false
+    $('quickNotice').hidden=true
+    document.body.classList.remove('warming')
+  }
 }
 async function add(files,sample) {
-  if (busy || saving || !files.length) return
+  if(scanning)return toast('請先等掃描完成，或按「停止掃描」')
+  if (busy || loading || saving || !files.length) return
   busy=true
   const progress=$('importing'), errors=[], list=[]
   progress.hidden=false
@@ -774,6 +799,7 @@ async function add(files,sample) {
   limit=48
   render()
   if(list.some(f=>f.restore))await refresh()
+  else if(added&&cloud)await api('/api/preview')
   if (sample && last) await startRead(last)
   else toast(`新增 ${added} 本，略過 ${duplicate} 本重複書籍`+(errors.length?'，失敗 '+errors.length+' 本':''))
 }
@@ -817,60 +843,72 @@ document.ondrop=e=>{
   e.preventDefault()
   if (!$('library').hidden && !active() && !$('dialog').open) safe(add)(e.dataTransfer.files)
 }
+let scanning=false
 async function scanFolder(){
-  const line=$('scanStatus'),progress=$('importing'),report=$('errors')
-  const bar=progress.querySelector('progress'),label=progress.querySelector('span')
-  const errors=[]
-  let added=0,duplicate=0
-  busy=true
+  const line=$('scanStatus'),progress=$('scanStrip'),report=$('errors')
+  const bar=progress.querySelector('progress'),label=$('scanText'),stop=$('scanStop')
+  const errors=[],work=books.slice(),known=new Set(work.map(b=>b.id)),seen=new Set(),added=new Map()
+  let existing=0,duplicate=0,cancelled=false
+  scanning=true
   document.body.classList.add('scanning')
   for(const id of ['refresh','upload','logout'])$(id).disabled=true
-  // Do not let a second import, sign-out, or reading session race this scan.
-  $('library').inert=true
   report.hidden=true
-  line.textContent='正在掃描「吉米書房」…'
-  try {
+  stop.disabled=false
+  stop.onclick=()=>{
+    cancelled=true
+    stop.disabled=true
+    label.textContent='正在停止，已收錄的書會保留…'
+  }
+  line.textContent=label.textContent='正在掃描「吉米書房」…'
+  bar.removeAttribute('value')
+  progress.hidden=false
+  try{
     const files=await api('/api/source')
-    const known=new Set(books.map(b=>b.id))
-    bar.max=Math.max(files.length,1);bar.value=0;progress.hidden=false
+    bar.max=Math.max(files.length,1)
+    bar.value=0
     for(const [i,f] of files.entries()){
+      if(cancelled)break
       label.textContent='讀取書目與封面 '+(i+1)+' / '+files.length+'　'+f.name
       try{
-        if(f.hash&&known.has(f.hash)){duplicate++;continue}
+        if(f.hash&&seen.has(f.hash)){duplicate++;continue}
+        if(f.hash&&known.has(f.hash)){existing++;seen.add(f.hash);continue}
         if(!f.size||f.size>256*1024*1024)throw Error('書檔空白或超過 256 MB')
         const blob=await api('/api/source',{source:f})
         if(blob.size!==f.size)throw Error('檔案已變動，請再更新書架')
-        const result=await importBook(new File([blob],f.name),books,null,f)
-        known.add(result.book.id)
-        if(result.duplicate)duplicate++
-        else {books.push(result.book);added++}
+        const {book,duplicate:old}=await importBook(new File([blob],f.name),work,null,f)
+        if(seen.has(book.id))duplicate++
+        else if(old)existing++
+        else {work.push(book);added.set(book.id,book)}
+        seen.add(book.id)
       }catch(e){errors.push(f.name+'　'+e.message)}
       finally{bar.value=i+1}
     }
-    if(added){
-      room='catalog'
-      view='all'
-      $('query').value=$('format').value=$('series').value=category=''
-      $('sort').value='new';limit=48
-    }
-    line.textContent=files.length?'已掃描 '+files.length+' 本　新增 '+added+' 本　略過 '+duplicate+' 本重複書籍'+
-      (errors.length?'　失敗 '+errors.length+' 本':''):'「吉米書房」裡沒有 EPUB、PDF 或 MOBI'
-    if(room!=='catalog')toast(line.textContent)
+    line.textContent=files.length?(cancelled?'已停止，已掃描 ':'已掃描 ')+bar.value+' 本　新增 '+added.size+
+      ' 本　已收錄 '+existing+' 本　同批重複 '+duplicate+' 本'+(errors.length?'　失敗 '+errors.length+' 本':'')
+      :'「吉米書房」裡沒有 EPUB、PDF 或 MOBI'
+    if(room!=='catalog'&&!active())toast(line.textContent)
   }catch(e){
     line.textContent='掃描未完成，請重試'
     errors.push(e.message)
   }finally{
     report.textContent=errors.join('\n')
     report.hidden=!errors.length
-    progress.hidden=true;busy=false
-    $('library').inert=false
+    if(added.size)await api('/api/preview').catch(()=>toast('快速啟動書目尚未更新'))
+    progress.hidden=true
+    scanning=false
     for(const id of ['refresh','upload','logout'])$(id).disabled=false
     document.body.classList.remove('scanning')
-    render()
+    document.dispatchEvent(new Event('sync-state'))
+    // A reader close or a concurrent refresh may have brought in newer records.
+    if(added.size){
+      for(const b of books)added.delete(b.id)
+      books.push(...added.values())
+      if(!active())render()
+    }
   }
 }
 $('refresh').onclick=safe(async()=>{
-  if(busy||loading||active())return
+  if(busy||scanning||loading||active())return
   if(!await refresh())return
   if(cloud)await scanFolder()
   else toast('書架已更新')
@@ -882,9 +920,9 @@ $('help').onclick=()=>dialog('使用吉米書房',...[
   '掃描或匯入的書會進入「全部書庫」。按書旁的「＋」加入我的書架，再按勾號即可移出。閱讀或加入清單都不會自動上架。',
   '在全部書庫按「多選」，點書籍或全選搜尋結果，再按「加入我的書架」或「加入清單」。切換搜尋或分類時保留勾選，切換書架則會取消。',
   '按「新增清單」自訂書單。點書旁的清單圖示可加入多份清單。選取清單後，按鉛筆可更名或刪除清單，不影響書庫和筆記。',
-  '點名稱旁的版本號檢查程式更新。按「立即更新」會重新載入網頁。',
+  '點名稱旁的版本號查看更新紀錄並檢查新版本。按「立即更新」會重新載入網頁。',
   '點場景名稱可選擇三間書房，左右箭頭可以直接換景。主題會套用至整個書房和閱讀工具列。場景與書架排列只會記在這台裝置。',
-  ...(web?['按「更新書架」只會掃描 Google Drive「吉米書房」這一層的 EPUB、PDF 和 MOBI，略過捷徑與子資料夾。書檔維持原位，重複內容不會覆蓋筆記。請保留原檔以便閱讀。',
+  ...(web?['掃描期間可繼續搜尋或閱讀，請保持書房開啟。按「更新書架」只會掃描 Google Drive「吉米書房」這一層的 EPUB、PDF 和 MOBI，略過捷徑與子資料夾。書檔維持原位，重複內容不會覆蓋筆記。請保留原檔以便閱讀。',
     '各裝置連結同一個 Google 帳號就能共用書架。請保留 Drive 內的「吉米書房・私人書庫」與書庫索引。舊版建立的書庫可繼續使用。',
     '手機和平板會自動下載「我的書架」裡的書。電腦可從「離線設定」開啟。看到「已下載」後，即使沒有網路也能讀。移出書架或登出會清除下載。',
     '離線進度、畫線與筆記會先存在這台裝置。連網後開著書房，必要時重新連結原 Google 帳號。請等同步完成再換裝置或清除網站資料。',
@@ -893,7 +931,7 @@ $('help').onclick=()=>dialog('使用吉米書房',...[
   '一次選取多本書或整包 ZIP，也可以直接拖進書架。電腦可用「匯入資料夾」只選 EPUB。每本上限 256 MB，支援沒有 DRM 的 EPUB、MOBI 和未加密 PDF。',
   '按「全部分類」可選整個主題或單一分類，再搭配搜尋與格式篩選。按「清除篩選」回到全部結果。要調整書籍分類，在全部書庫開啟分類面板，按「整理分類」即可預覽建議。手動分類會保留。',
   '閱讀時長按或拖曳選字，再按「畫線摘錄」。右上角的筆記圖示可以新增想法、回到原文或匯出重點。圖片式 PDF 可寫整頁筆記。',
-  '在 Safari 分享選單或 Chrome 選單選「加入主畫面」。首次使用請保持連線。'
+  '登入頁或「我的」可按「安裝吉米書房」。首次使用請保持連線。連結 Google Drive 後，這台裝置會記住書目供下次快速顯示。共用裝置用完請登出。'
 ].map(t=>el('p',t)))
 if(!web) $('loginForm').onsubmit=async e=>{
   e.preventDefault()
@@ -904,6 +942,6 @@ if(!web) $('loginForm').onsubmit=async e=>{
 $('logout').onclick=safe(async()=>{await api('/api/session',{method:'DELETE'});location.reload()})
 document.addEventListener('visibilitychange',()=>{ if (!document.hidden && !$('dialog').open && !$('library').hidden) refresh() })
 window.addEventListener('online',refresh)
-setupUpdates(()=>busy||saving||loading||active()||$('drive')?.disabled&&$('device')?.disabled)
+setupUpdates(()=>busy||scanning||saving||loading||active()||$('drive')?.disabled&&$('device')?.disabled)
 if (web) await (await import('./web-library.js')).setup(refresh)
 refresh()

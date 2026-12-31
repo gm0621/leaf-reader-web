@@ -57,20 +57,24 @@ export class Drive {
     this.clientId=clientId
     this.renewDialog=renewDialog
   }
-  async login(renew=false){
+  async login(renew=false,early=false){
     const token=await authorize(this.clientId,renew)
     // On a fresh connection only, discover index IDs while checking identity.
     // No file contents are fetched until both checks have succeeded.
     const first=!this.user&&!renew
     if(first)this.#token=token
     try{
-      const [user,files]=await Promise.all([identity(token),first?this.list('index3',false):undefined])
+      // Allow the account's local preview to render while the listing is in flight.
+      // Consume rejections even if identity fails first.
+      const listing=first?this.list('index3',false):undefined
+      listing?.catch(()=>{})
+      const [user,files]=await Promise.all([identity(token),early?undefined:listing])
       if(this.user && user.permissionId!==this.user.permissionId)
         throw Error('請使用原本的 Google 帳號，以免把資料寫入其他書庫')
       this.user=user
       this.label=user.emailAddress||user.displayName||'私人帳號'
       this.#token=token
-      return files
+      return early?{listing}:files
     }catch(e){
       if(first)this.#token=undefined
       throw e

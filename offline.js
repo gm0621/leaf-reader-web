@@ -1,4 +1,4 @@
-import { $,button,dialog,closeDialog,el,toast } from './common.js'
+import { $,button,el,toast } from './common.js'
 import { digest } from './import.js'
 
 const scope='gimmy-offline-v1:'+new URL('.',location.href).pathname
@@ -39,6 +39,8 @@ export class Offline {
   ready=new Set()
   pending=new Map()
   failed=new Set()
+  priority=new Set()
+  problems=new Map()
   target=new Map()
   aliases=new Map()
   async open(id){
@@ -60,6 +62,7 @@ export class Offline {
   }
   async reload(){this.pending=await this.op('get','outbox')||new Map()}
   async restore(shelf){
+    shelf.lastSync=await this.op('get','lastSync')||0
     shelf.records=await this.op('get','snapshot')||new Map()
     this.shelf=shelf
     this.target=this.selection(shelf)
@@ -79,6 +82,11 @@ export class Offline {
     this.shelf=shelf
     const selected=this.selection(shelf)
     this.target=selected
+    for(const id of this.failed)if(!selected.has(id)){
+      this.failed.delete(id)
+      this.problems.delete(id)
+    }
+    for(const id of this.priority)if(!selected.has(id))this.priority.delete(id)
     const saved=new Map(),gens=new Set([...selected.values()].map(b=>b.gen))
     for(const [key,row] of shelf.records){
       const [kind,id,book]=key.split('/')
@@ -86,26 +94,44 @@ export class Offline {
          ((kind==='category'||kind==='time'||kind==='finish'||isReading(key))&&gens.has(id)))saved.set(key,row)
     }
     await this.op('put','snapshot',saved)
+    if(shelf.lastSync)await this.op('put','lastSync',shelf.lastSync)
     localStorage.setItem(last,this.id)
     for(const id of this.ready)if(!selected.has(id)){
       this.ready.delete(id)
       await this.op('delete','file/'+id)
       await this.op('delete','cover/'+id)
     }
-    if(download)this.retry()
+    if(download)this.retry(null,false)
     this.paint()
   }
-  retry(){
-    if(this.running||this.stopped||this.shelf.store.offline||!navigator.onLine)return
-    this.failed.clear()
+  retry(only=null,reset=true){
+    if(this.stopped||this.shelf.store.offline||!navigator.onLine)return
+    if(only){
+      if(!this.target.has(only)||this.current===only)return
+      this.priority.add(only)
+      this.failed.delete(only)
+      this.problems.delete(only)
+    }else if(reset){
+      for(const id of this.failed)this.priority.add(id)
+      this.failed.clear()
+      this.problems.clear()
+    }
+    if(this.running){this.paint();return}
     this.running=true
-    this.download().catch(()=>toast(message().message)).finally(()=>{this.running=false;this.paint()})
+    this.download().catch(()=>toast(message().message)).finally(()=>{
+      this.running=false
+      this.current=null
+      this.paint()
+    })
   }
   async download(){
     while(!this.stopped&&navigator.onLine){
-      const id=[...this.target.keys()].find(id=>!this.ready.has(id)&&!this.failed.has(id))
+      const id=this.priority.values().next().value||[...this.target.keys()].find(id=>!this.ready.has(id)&&!this.failed.has(id))
       if(!id)return
+      this.priority.delete(id)
+      this.current=id
       const entry=this.target.get(id)
+      if(!entry)continue
       this.paint()
       try{
         if(entry.meta.format==='pdf'&&'serviceWorker' in navigator){
@@ -127,8 +153,9 @@ export class Offline {
           await this.op('delete','cover/'+id)
         }
       }catch(e){
+        if(this.stopped||this.target.get(id)?.gen!==entry.gen)continue
         this.failed.add(id)
-        this.error=e.message
+        this.problems.set(id,e.message||'請檢查網路與可用空間')
         if(e.message===message().message||e.network)break
       }
       this.paint()
@@ -207,6 +234,7 @@ export class Offline {
     const bar=$('offlineBar')
     if(!bar)return
     bar.hidden=false
+    bar.classList.remove('idle')
     document.dispatchEvent(new CustomEvent('offline-books',{detail:this.ready}))
     const pending=this.pending.size
     const online=!this.shelf?.store.offline&&navigator.onLine&&!this.shelf?.disconnected
@@ -227,21 +255,35 @@ export class Offline {
     await this.op('clear')
     this.db.close()
     this.ready.clear()
+    this.priority.clear()
+    this.failed.clear()
+    this.problems.clear()
     document.dispatchEvent(new CustomEvent('offline-books',{detail:this.ready}))
     if(lastAccount()===this.id)localStorage.removeItem(last)
     document.body.classList.remove('pendingDrive','disconnected')
   }
 }
-export function settings(shelf,enable,disable,refresh){
-  const cache=shelf.cache
-  const actions=el('div',null,'actions')
-  if(cache){
-    actions.append(button('重新下載未完成的書',()=>{closeDialog();cache.retry()}),
-      button('關閉並清除離線書檔',async()=>{await disable();closeDialog();await refresh()}))
-  }else actions.append(button('開啟自動下載',async()=>{await enable();closeDialog();await refresh()},'primary'))
-  dialog('離線閱讀',el('p','這台裝置會保存「我的書架」裡的原書與閱讀紀錄。移出書架會清除該本下載。共用裝置請關閉此功能。'),
-    el('p','等書旁顯示「已下載」再離線。重新連線後請保持書房開啟，必要時連結原 Google 帳號。同步前請勿清除網站資料。'),
-    ...(cache?.failed.size?[el('p','下載未完成，'+(cache.error||'請檢查連線及可用空間。'))]:[]),actions)
+
+// Private to a verified account. The preview never enters Shelf.records or the outbox.
+export async function launchCache(account){
+  const local=new Offline()
+  local.db=await connect(account)
+  const key='launch-v1'
+  return {
+    async read(){
+      const saved=await local.op('get',key)
+      if(saved?.account===account&&saved.books?.length&&saved.collections?.[0]?.id==='shelf')return saved
+    },
+    write(books,collections,at){
+      const rows=books.map(({id,title,author,format,category,series,volume,created,touched,position})=>
+        ({id,title,author,format,category,series,volume,created,touched,position:position?{fraction:position.fraction}:null}))
+      return local.op('put',key,{account,at,books:rows,collections})
+    },
+    async clear(){
+      await local.op('delete',key)
+      local.db.close()
+    }
+  }
 }
 export function preference(id,enabled){localStorage.setItem(scope+id,enabled?'on':'off')}
 

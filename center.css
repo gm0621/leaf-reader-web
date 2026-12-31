@@ -1,0 +1,46 @@
+/* Install, sync and storage tools use the active reading room palette. */
+.installApp,#syncAction,#scanStop,.centerList button{background:var(--soft);color:var(--ink)}
+#installSlot:not(:has(.installApp:not([hidden]))){display:none}
+#installSlot{margin-top:22px}
+#installSlot .installApp{padding:10px 18px}
+#login .installApp{width:100%;font-size:15px}
+.installSteps{padding:0;list-style:none;display:grid;gap:10px}
+.installSteps li{display:flex;align-items:center;gap:16px;background:var(--soft);border-radius:14px;padding:14px}
+.installSteps svg{flex:none;width:32px;height:32px;fill:none;stroke:var(--tab);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+#content:has(.installSteps)>button{margin:4px}
+#quickNotice,#scanStrip{border-radius:14px;padding:12px 16px;background:var(--surface);color:var(--ink);margin-bottom:16px;border:1px solid var(--line);font-size:14px}
+#scanStrip>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#scanStop,#syncAction{white-space:nowrap;min-height:36px;font-size:14px}
+#scanText{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#scanStrip progress{margin:10px 0 3px}
+.warming :is(.bookActions,#upload,#try,#samples,.listNav,#sideStats,#goClips,#goMe){opacity:.45}
+.syncLine #offlineBar{flex-wrap:wrap;justify-content:flex-end;column-gap:6px}
+#offlineStatus{margin-inline-end:6px}
+#dialog:has(:is(.installSteps,.centerInfo,.releaseNotes)){max-height:90dvh;width:min(94vw,540px);overflow:auto;overscroll-behavior:contain}
+.centerInfo{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;overflow-wrap:anywhere}
+.centerInfo strong{background:var(--soft);color:var(--ink);border-radius:12px;padding:12px 15px;font-size:16px}
+#dialog .centerInfo p,#dialog .releaseNotes p{font-size:14px;margin:3px 0;white-space:pre-line}
+.centerInfo small,.centerList span{color:var(--muted);font-size:13px;line-height:1.6}
+.centerInfo h3{margin:10px 0 0;font-size:16px}
+.centerList{margin:0;padding:0;list-style:none;max-height:min(34dvh,365px);overflow:auto;overscroll-behavior:contain}
+.centerList li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.centerList li div{display:grid;gap:4px;min-width:0}
+.centerList button{flex:none;font-size:13px;min-height:40px}
+#dialog .centerWarning,.centerWarning span{color:var(--tab)}
+#dialog .centerInfo+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.releaseNotes{margin-top:20px;border-top:1px solid var(--line);font-size:14px;line-height:1.65}
+.releaseNotes h3{font-size:17px;margin:15px 0 8px}
+.releaseNotes ul{padding-left:20px;margin-top:8px;color:var(--muted)}
+.releaseNotes summary{cursor:pointer;color:var(--tab);font-weight:600;padding:8px 0}
+@media(max-width:600px){
+  #syncAction{padding-inline:9px;font-size:13px}
+  .syncLine #offlineBar:not(.idle){width:100%;margin:5px 0}
+  #offlineStatus{flex:1;min-width:95px}
+  .centerInfo+.actions button{flex:1 1 auto}
+  .installSteps li{font-size:14px;padding:11px}
+  #scanStrip{padding:9px 12px}
+}
+@media(max-width:420px){
+  .syncLine #offlineBar.idle{width:100%;margin:5px 0;justify-content:flex-start}
+  #offlineStatus{font-size:12px}
+}

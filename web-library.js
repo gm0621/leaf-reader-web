@@ -4,7 +4,8 @@ import { Drive,loadGoogle,validID } from './drive.js'
 import { categories,reviewChanges } from './classify.js'
 import { digest } from './import.js'
 import { collections,editCollections } from './collections.js'
-import { Offline,accountKey,isEnabled,lastAccount,preference,settings } from './offline.js'
+import { Offline,accountKey,isEnabled,lastAccount,preference,launchCache } from './offline.js'
+import { settings,syncCenter } from './center.js'
 
 // Each device writes a separate change index. Per-record clocks merge different
 // notes, categories and positions independently without rewriting another index.
@@ -77,8 +78,11 @@ export class Shelf{
     try{
       await this.pull(initialFiles)
       if(this.cache?.pending.size)await this.cache.flush(this)
+      this.lastSync=Date.now()
+      this.syncError=''
       this.cache?.paint()
     }catch(e){
+      this.syncError=e.message
       if(!this.cache||!e.network)throw e
       this.disconnected=true
       if(!this.records.size)await this.cache.restore(this)
@@ -86,7 +90,7 @@ export class Shelf{
     }
   }
   async pull(initialFiles){
-    const states=await this.store.states(initialFiles)
+    const states=await this.store.states(await initialFiles)
     // Drive listings can lag a successful write. Retain acknowledged rows and
     // tombstones in this session until a newer row replaces them.
     const next=new Map(this.records),own=new Map(this.own)
@@ -106,9 +110,23 @@ export class Shelf{
   async commit(changes){
     const own=new Map(this.own)
     for(const [key,value] of changes)own.set(key,[++this.clock,this.writer,value])
-    const id=await this.store.save([...own],this.writer,this.index)
+    let id
+    try{id=await this.store.save([...own],this.writer,this.index)}
+    catch(e){this.syncError=e.message;throw e}
+    this.lastSync=Date.now()
+    this.syncError=''
     this.own=own;this.index=id
     for(const [key] of changes)this.records.set(key,own.get(key))
+  }
+  bookList(){
+    return [...this.records.keys()].filter(k=>k.startsWith('book/')).map(k=>this.book(k.slice(5))).filter(Boolean)
+  }
+  async remember(books,collections){
+    if(!this.launch||this.disconnected)return
+    try{
+      await this.launch.write(books||this.bookList(),collections||this.collections(),this.lastSync)
+      this.cacheError=''
+    }catch{this.cacheError='無法儲存快速啟動書目'}
   }
   row(key){return this.cache?.row(key)??this.records.get(key)}
   value(key){return this.row(key)?.[2]}
@@ -161,7 +179,9 @@ export class Shelf{
     const run=()=>this.run(url,match,opts)
     const locked=()=>navigator.locks?navigator.locks.request(lockName,run):run()
     const task=this.queue.then(locked)
-    this.queue=task.catch(()=>{})
+    this.queue=task.catch(e=>{
+      if(e.network||e.status===401||e.status>=500)this.syncError=e.message
+    }).finally(()=>document.dispatchEvent(new Event('sync-state')))
     return task
   }
   async original(source,id){
@@ -251,6 +271,7 @@ export class Shelf{
     const initialFiles=this.initialFiles
     this.initialFiles=undefined
     if(url==='/api/reconnect')return this.sync()
+    if(url==='/api/preview')return this.remember()
     if(url==='/api/catalog'&&method==='PUT')return this.catalog(opts)
     if(url==='/api/activity'&&method==='PUT'){
       const item=JSON.parse(opts.body)
@@ -268,19 +289,28 @@ export class Shelf{
         (this.store.offline||!navigator.onLine))throw Error('請連線後再調整書架')
     if(url.startsWith('/api/books?')){
       await this.sync(initialFiles)
-      if(this.cache&&!this.disconnected)await this.cache.snapshot(this,true).catch(()=>toast('離線書架無法更新，請檢查儲存空間'))
-      const books=[...this.records.keys()].filter(k=>k.startsWith('book/')).map(k=>this.book(k.slice(5))).filter(Boolean)
+      if(this.cache&&!this.disconnected){
+        this.snapshotError=''
+        await this.cache.snapshot(this,true).catch(()=>{
+          this.snapshotError='離線書架無法更新，請檢查儲存空間'
+          toast(this.snapshotError)
+        })
+      }
+      const books=this.bookList()
       if(this.disconnected){
         const saved=books.filter(b=>this.cache.ready.has(b.id))
         return {next:null,offline:true,collections:[{id:'shelf',name:'我的書架',books:saved.map(b=>b.id)}],books:saved,journal:this.journal(saved)}
       }
-      return {next:null,collections:this.collections(),books,journal:this.journal(books)}
+      const collections=this.collections()
+      await this.remember(books,collections)
+      return {next:null,collections,books,journal:this.journal(books)}
     }
     if(url==='/api/reclassify'&&method==='PUT'){
       await this.sync()
       if(this.disconnected)throw Error('請連線後再調整分類')
       const updates=reviewChanges(JSON.parse(opts.body),id=>this.book(id))
       await this.commit(updates.map(({id,...data})=>['category/'+this.generation(id),data]))
+      await this.remember()
       return updates
     }
     if(url==='/api/collections'&&method==='PUT'){
@@ -289,7 +319,9 @@ export class Shelf{
       const changes=editCollections(this.collections(),JSON.parse(opts.body),this.generation)
       if(changes.length)await this.commit(changes)
       if(this.cache)await this.cache.snapshot(this,true).catch(()=>toast('書架已同步，離線副本未完成'))
-      return this.collections()
+      const result=this.collections()
+      await this.remember(null,result)
+      return result
     }
     if(!match)throw Error('不支援的書庫動作')
     const [,id,action]=match
@@ -309,6 +341,7 @@ export class Shelf{
       await this.commit([['book/'+id,null],...Array.from(this.records.keys()).filter(k=>
         k==='progress/'+gen || k==='category/'+gen || k==='finish/'+gen || k.startsWith('time/'+gen+'/') ||
         k.startsWith('mark/'+gen+'/') || k.startsWith('member/')&&k.endsWith('/'+id)).map(k=>[k,null])])
+      await this.remember()
       try{for(const f of [source?null:file,cover].filter(Boolean))await this.store.trash(f)}
       catch{toast('書架已移除，請檢查 Drive 中是否仍有檔案')}
       return {ok:true}
@@ -320,6 +353,7 @@ export class Shelf{
       if(!categories.includes(category)||typeof series!=='string'||series.length>180||!Number.isSafeInteger(volume)||volume<0||volume>99999)
         throw Error('分類或集數有誤')
       await this.commit([['category/'+gen,{category,series:series.trim(),volume:series.trim()?volume:0,reason:category===book.category?book.reason:'手動指定'}]])
+      await this.remember()
       return this.book(id)
     }
     if(action==='progress'){
@@ -350,6 +384,7 @@ export async function dispatch(url,opts={}){
     if(opts.method==='DELETE'){
       await shelf.queue
       if(shelf.cache&&!store.offline)await shelf.cache.clear()
+      if(!store.offline)await shelf.launch?.clear()
       sessionStorage.removeItem(prefix+'local')
       shelf=null
       return {ok:true}
@@ -380,6 +415,7 @@ export async function setup(refresh){
   const display=message=>{$('signinError').textContent=message}
   $('origin').textContent=location.origin
   $('client').value=id
+  $('syncAction').onclick=()=>syncCenter(shelf,refresh)
   const offlineLogin=$('offlineLogin')
   offlineLogin.hidden=!lastAccount()
   const offline=async()=>{
@@ -407,7 +443,7 @@ export async function setup(refresh){
     if(navigator.onLine&&shelf.cache.pending.size)
       shelf.request('/api/reconnect').catch(()=>toast('紀錄保留在本機，請稍後重新連結'))
   }
-  window.addEventListener('online',reconnect)
+  window.addEventListener('online',()=>{reconnect();shelf?.cache?.retry()})
   window.addEventListener('offline',()=>{shelf?.cache?.paint();refresh()})
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)reconnect()})
   $('setup').hidden=!!configured
@@ -422,10 +458,16 @@ export async function setup(refresh){
     display('')
     try{
       if(store.local){await store.open();sessionStorage.setItem(prefix+'local','yes')}
-      const files=store.local?undefined:await store.login()
+      let startup
+      const files=store.local?undefined:(await store.login(false,true)).listing
       shelf=new Shelf(store,files)
       if(!store.local){
         const account=await accountKey(store)
+        try{
+          shelf.launch=await launchCache(account)
+          startup=await shelf.launch.read()
+          shelf.lastSync=startup?.at||0
+        }catch{shelf.cacheError='此瀏覽器無法使用快速啟動書目'}
         const on=async()=>{
           const cache=await new Offline().open(account)
           cache.shelf=shelf
@@ -443,7 +485,7 @@ export async function setup(refresh){
         if(isEnabled(account))try{await on()}catch{toast('此裝置無法使用離線儲存')}
       }
       document.body.classList.toggle('deviceLibrary',!!store.local)
-      await refresh()
+      await refresh(startup)
     }catch(e){display(e.message)}
     finally{$('drive').disabled=$('device').disabled=offlineLogin.disabled=false}
   }
