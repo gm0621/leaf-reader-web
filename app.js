@@ -10,25 +10,80 @@ const samples={
   echo:{file:'echo.mobi',title:'山的回聲',subject:'登山'}
 }
 const startRead=b=>read(b,refresh)
-const show=id=>{for (const name of ['login','notice','library']) $(name).hidden=name!==id}
-const coverURLs=new Set()
+const scenes=[
+  {id:'whale',name:'雲海鯨書房',line:'坐上飛鯨，去雲上讀一章。'},
+  {id:'train',name:'深夜書店列車',line:'下一站，是故事還沒讀完的地方。'},
+  {id:'ocean',name:'海底藏書館',line:'在水母的微光裡，慢慢翻頁。'}
+]
+function preference(setting,value){
+  const key='gimmy-books:'+location.pathname+':'+setting
+  try{
+    if(value===undefined)return localStorage.getItem(key)
+    localStorage.setItem(key,value)
+  }catch{} // Viewing still works when the browser blocks preference storage.
+}
+let sceneIndex=Math.max(0,scenes.findIndex(s=>s.id===preference('scene')))
+function setScene(index){
+  sceneIndex=(index+scenes.length)%scenes.length
+  const scene=scenes[sceneIndex]
+  document.body.dataset.scene=scene.id
+  $('sceneList').querySelector('span').textContent=scene.name
+  $('sceneList').setAttribute('aria-label','切換場景，目前為'+scene.name)
+  if($('welcomeText'))$('welcomeText').textContent=scene.line
+  preference('scene',scene.id)
+}
+$('scenePrev').onclick=()=>setScene(sceneIndex-1)
+$('sceneNext').onclick=()=>setScene(sceneIndex+1)
+$('sceneList').onclick=()=>{
+  const list=el('div',null,'sceneChoices')
+  scenes.forEach(({id,name,line},i)=>{
+    const option=button('',()=>{setScene(i);closeDialog()})
+    const img=el('img'),label=el('span')
+    img.src='./'+id+'.webp'
+    img.alt=''
+    label.append(el('strong',name),el('span',line))
+    option.setAttribute('aria-pressed',String(i===sceneIndex))
+    option.append(img,label)
+    list.append(option)
+  })
+  dialog('換個地方讀書',list)
+}
+setScene(sceneIndex)
+const show=id=>{
+  for(const name of ['login','notice','library'])$(name).hidden=name!==id
+  const destination=id==='login'?document.querySelector('.scene'):$('hero')
+  if(destination && destination!==$('scenery').parentElement)destination.append($('scenery'))
+  $('importMenu').hidden=id!=='library'
+}
+
+// One download for both appearances of a book, even across re-renders.
+const covers=new Map()
 const obs=new IntersectionObserver(entries=>entries.forEach(async({isIntersecting,target})=>{
-  if (!isIntersecting) return
+  if (!isIntersecting||!target.isConnected) return
   obs.unobserve(target)
+  const key=target.dataset.url
+  let entry=covers.get(key)
+  if(!entry){
+    entry={pending:api(key,{blob:true})}
+    covers.set(key,entry)
+  }
   try {
-    const blob=await api(target.dataset.url,{blob:true})
-    if(!target.isConnected) return
-    const url=URL.createObjectURL(blob)
-    coverURLs.add(url)
+    const blob=await entry.pending
+    if(!target.isConnected||entry!==covers.get(key))return
+    entry.url??=URL.createObjectURL(blob)
     const img=el('img')
     img.alt=''
-    img.src=url
+    img.src=entry.url
+    await img.decode()
     target.replaceChildren(img)
-  } catch {}
+  } catch {
+    if(entry===covers.get(key)){
+      if(entry.url)URL.revokeObjectURL(entry.url)
+      covers.delete(key)
+    }
+  }
 }),{rootMargin:'200px'})
-function card(book) {
-  const box=el('article'), open=button('',()=>startRead(book),'book')
-  open.setAttribute('aria-label','閱讀 '+book.title)
+function bookCover(book){
   const kind=book.title==='夜行書店'?'night':book.title==='山的回聲'?'echo':['night','tide','echo','clay'][parseInt(book.id[0],16)%4]
   const cover=el('span',null,'cover '+kind)
   if(book.cover) {
@@ -36,23 +91,70 @@ function card(book) {
     obs.observe(cover)
   }
   cover.append(el('b',book.title))
+  return cover
+}
+function card(book) {
+  const box=el('article'),open=button('',()=>startRead(book),'book')
+  open.setAttribute('aria-label','閱讀 '+book.title)
   open.title=book.title
-  open.append(cover,el('strong',book.title),el('span',book.author||book.format.toUpperCase(),'author'))
+  const info=el('span',null,'bookInfo')
+  info.append(el('strong',book.title),el('span',book.author||'作者未詳','author'))
+  open.append(bookCover(book),info)
   if (book.series) {
     const series=el('span',null,'series')
     if (book.volume) series.append(el('b',String(book.volume).padStart(2,'0')))
     series.append(el('span',book.series))
-    open.append(series)
+    info.append(series)
   }
-  const line=el('div',null,'detail')
+  const line=el('span',null,'detail')
   line.append(el('small',book.format.toUpperCase()),el('span',book.position ? percent(book.position.fraction) : '未讀'))
   const edit=button(book.category+'  ›',()=>manage(book),'category')
   edit.title='變更分類或管理書籍'
   const progress=el('progress')
   progress.max=1;progress.value=book.position?.fraction||0
-  open.append(line,progress)
+  progress.setAttribute('aria-label','閱讀進度')
+  const detail=el('span',null,'bookProgress')
+  detail.append(line,progress)
+  open.append(detail)
   box.append(open,edit)
   return box
+}
+
+let layout=preference('layout')
+function displayLayout(){
+  const selected=layout==='rows'||layout==='grid'?layout:books.length<3?'rows':'grid'
+  $('cards').className=selected
+  for(const id of ['rows','grid'])$(id).setAttribute('aria-pressed',String(id===selected))
+}
+for(const id of ['rows','grid'])$(id).onclick=()=>{
+  layout=id
+  preference('layout',layout)
+  displayLayout()
+}
+function feature(book){
+  const cover=$('featured'),meter=$('meter'),title=book?.title||'從這一頁開始'
+  const split=title.match(/^(.{1,16})[：:]\s*(.+)$/u)
+  cover.hidden=!book
+  cover.replaceChildren()
+  if(book){
+    cover.append(bookCover(book))
+    cover.setAttribute('aria-label','開啟《'+book.title+'》')
+    cover.onclick=safe(()=>startRead(book))
+  }
+  $('kicker').textContent=book?(book.position?'接續閱讀':'最新匯入'):'歡迎來到吉米書房'
+  $('headline').textContent=split?.[1]||title
+  $('headline').title=title
+  $('tagline').hidden=!split
+  $('tagline').textContent=split?.[2]||''
+  $('subtitle').textContent=book?[book.author,book.category,book.format.toUpperCase()].filter(Boolean).join('  ·  '):
+    cloud?'把書放進 Drive 的「拾頁」資料夾，再按「更新書架」。':'匯入 EPUB、PDF 或 MOBI，開始你的藏書。'
+  meter.hidden=!book?.position
+  if(book?.position){
+    meter.querySelector('progress').value=book.position.fraction||0
+    meter.querySelector('span').textContent=percent(book.position.fraction)
+  }
+  $('heroAction').querySelector('span').textContent=book?(book.position?'接著讀':'開始閱讀'):cloud?'掃描新書':'匯入書籍'
+  $('heroAction').onclick=safe(()=>book?startRead(book):cloud?$('refresh').click():$('files').click())
 }
 function manage(book) {
   const select=el('select')
@@ -91,16 +193,10 @@ function manage(book) {
 function render() {
   const sorted=[...books].sort((a,b)=>b.touched-a.touched||b.created-a.created)
   const recent=sorted[0]
-  $('upload').hidden=!recent
   $('tools').hidden=!recent
   $('samples').hidden=!!recent
   $('try').hidden=!recent
   $('shelfTitle').textContent=recent?'我的書架':'試讀書架'
-  $('kicker').textContent=recent?(recent.position?'接續閱讀　·　'+percent(recent.position.fraction):'最新匯入'):'歡迎來到拾頁'
-  $('headline').textContent=recent?.title||'從這一頁開始'
-  $('subtitle').textContent=recent?[recent.author,recent.category,recent.format.toUpperCase()].filter(Boolean).join('　·　'):cloud?'把書放進 Drive 的「拾頁」資料夾，再按上方「更新書架」。':'匯入 EPUB、PDF 或 MOBI，點開就能讀。'
-  $('heroAction').textContent=recent?(recent.position?'接著讀　→':'開始閱讀　→'):'＋　匯入書籍'
-  $('heroAction').onclick=safe(()=>recent ? startRead(recent) : $('files').click())
   const q=$('query').value.normalize('NFKC').toLowerCase().trim()
   const series=$('series'), selected=series.value
   const names=[...new Set(sorted.map(b=>b.series).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-TW'))
@@ -127,9 +223,14 @@ function render() {
   $('empty').hidden=list.length>0||!recent
   $('more').hidden=list.length<=limit
   obs.disconnect()
-  for (const url of coverURLs) URL.revokeObjectURL(url)
-  coverURLs.clear()
+  displayLayout()
+  feature(recent)
   $('cards').replaceChildren(...list.slice(0,limit).map(card))
+  const visible=new Set([...document.querySelectorAll('.cover[data-url]')].map(e=>e.dataset.url))
+  for(const [key,entry] of covers)if(!visible.has(key)){
+    if(entry.url)URL.revokeObjectURL(entry.url)
+    covers.delete(key)
+  }
 }
 async function refresh() {
   if (loading || busy || active()) return
@@ -157,7 +258,6 @@ async function refresh() {
     render()
     return true
   } catch(e) {
-    $('upload').hidden=true
     $('status').textContent='尚未連線'
     if (e.status===401) { show('login');if(web)$('refresh').hidden=true }
     else { show('notice'); $('notice').querySelector('p').textContent=e.message }
@@ -184,7 +284,7 @@ async function add(files,sample) {
         const reader=new ZipReader(new BlobReader(file))
         const index=await reader.getEntries()
         if (index.some(e=>e.filename==='leaf-library.json')) {
-          if (!web) throw Error('這是網頁版搬移包，請在拾頁網頁版匯入')
+          if (!web) throw Error('這是網頁版搬移包，請在吉米書房網頁版匯入')
           list.push(...await (await import('./transfer.js')).unpack(index,BlobWriter,books))
           continue
         }
@@ -233,10 +333,20 @@ for(const b of document.querySelectorAll('[data-sample]')) b.onclick=safe(async(
 })
 $('more').onclick=()=>{limit+=48;render()}
 $('try').onclick=()=>{ $('samples').hidden=!$('samples').hidden; if(!$('samples').hidden) $('samples').scrollIntoView({block:'center'}) }
-$('upload').onclick=()=>$('files').click()
+function importOptions(open){
+  $('importOptions').hidden=!open
+  $('upload').setAttribute('aria-expanded',String(open))
+}
+$('upload').onclick=()=>importOptions($('importOptions').hidden)
+$('fileAction').onclick=()=>{importOptions(false);$('files').click()}
+document.addEventListener('click',e=>{if(!$('importMenu').contains(e.target))importOptions(false)})
+document.addEventListener('focusin',e=>{if(!$('importMenu').contains(e.target))importOptions(false)})
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!$('importOptions').hidden){importOptions(false);$('upload').focus()}
+})
 $('files').onchange=safe(()=>add($('files').files))
 $('folderAction').hidden=!('webkitdirectory' in $('folder'))
-$('folderAction').onclick=()=>$('folder').click()
+$('folderAction').onclick=()=>{importOptions(false);$('folder').click()}
 $('folder').onchange=safe(async()=>{
   const selected=[...$('folder').files].filter(f=>/\.(epub|pdf|mobi)$/i.test(f.name) &&
     !/(^|\/)(\.|@eaDir|#recycle|__MACOSX)/.test(f.webkitRelativePath))
@@ -312,10 +422,11 @@ $('refresh').onclick=safe(async()=>{
   else toast('書架已更新')
 })
 $('retry').onclick=refresh
-$('help').onclick=()=>dialog('使用拾頁',...[
+$('help').onclick=()=>dialog('使用吉米書房',...[
+  '點場景名稱可選擇三間書房，左右箭頭可以直接換景。場景與書架排列只會記在這台裝置。',
   ...(web?['按「更新書架」只會掃描 Google Drive「拾頁」這一層的 EPUB、PDF 和 MOBI，略過捷徑與子資料夾。書檔維持原位，重複內容不會覆蓋筆記。請保留原檔以便閱讀。',
     '各裝置連結同一個 Google 帳號就能共用書架。若選「在這台裝置閱讀」，書籍和筆記只存放在這個瀏覽器，清除網站資料會一併移除。',
-    '搬移私人書庫時請在電腦連結 Google Drive，按「匯入書籍」選取拾頁搬移包。核對帳號和本數後再確認，完成前請保持畫面開啟。']:[]),
+    '搬移私人書庫時請在電腦連結 Google Drive，按「匯入書籍」選取搬移包。核對帳號和本數後再確認，完成前請保持畫面開啟。']:[]),
   '一次選取多本書或整包 ZIP，也可以直接拖進書架。電腦可用「匯入資料夾」只選 EPUB。每本上限 256 MB，支援沒有 DRM 的 EPUB、MOBI 和未加密 PDF。',
   '匯入時自動分類。點書名下方的分類可修改，重新匯入同一檔案會保留原有設定。',
   '閱讀時長按或拖曳選字，再按「畫線摘錄」。右上角的筆記圖示可以新增想法、回到原文或匯出重點。圖片式 PDF 可寫整頁筆記。',

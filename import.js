@@ -81,7 +81,7 @@ export async function importBook(file,books,sample,source) {
     meta=format==='pdf' ? await pdfMeta(file) : await ebookMeta(file)
   } catch (e) { console.error('Import',e.message);throw Error('無法解析，請確認檔案完整且沒有加密或 DRM') }
   const title=(sample?.title||meta.title||filename).slice(0,180)
-  const author=(sample?'拾頁試讀':meta.author).slice(0,180)
+  const author=(sample?'吉米書房試讀':meta.author).slice(0,180)
   const { category,reason } = classify({...meta,title,filename,subject:sample?.subject||meta.subject})
   const enc=s=>encodeURIComponent(s.toWellFormed())
   const result=await api('/api/books/'+id,{method:'PUT',body:file,cover:meta.cover,source,headers:{

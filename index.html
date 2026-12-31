@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#18443d">
+<meta name="theme-color" content="#152541">
+<meta name="apple-mobile-web-app-title" content="吉米書房">
 <meta name="leaf-mode" content="pages">
 <meta name="leaf-client" content="333927995589-g8b10f2r2tvsqseqasutj8noid7o1rmc.apps.googleusercontent.com">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; frame-src blob: https://accounts.google.com/gsi/; connect-src 'self' blob: https://accounts.google.com/gsi/ https://www.googleapis.com https://leaf-folder-reader.jqnets.workers.dev; style-src 'self' 'unsafe-inline' blob: https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; media-src blob: data:">
-<title>拾頁・私人書房</title>
+<title>吉米書房 · Gimmy Books</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-180.png">
 <link rel="icon" href="./icon-192.png">
@@ -17,6 +18,12 @@
 </head>
 <body>
 <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+<symbol id="markIcon" viewBox="0 0 24 24"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/></symbol>
+<symbol id="bookIcon" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+<symbol id="cloudIcon" viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z"/></symbol>
+<symbol id="gridIcon" viewBox="0 0 24 24"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></symbol>
+<symbol id="rowsIcon" viewBox="0 0 24 24"><path d="M4 5h2M10 5h10M4 12h2M10 12h10M4 19h2M10 19h10"/></symbol>
+<symbol id="landscape" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4"/><path d="m3 17 5-6 4 4 4-5 6 7"/><circle cx="13" cy="8" r="1"/></symbol>
 <symbol id="add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="sync" viewBox="0 0 24 24"><path d="M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-3-3m0 6v-6h6"/></symbol>
 <symbol id="glass" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></symbol>
@@ -29,25 +36,32 @@
 <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
 </svg>
 <header class="nav wrap">
-  <div class="brand"><img src="./icon-180.png" width="39" height="39" alt="">拾頁<span>私人書房</span></div>
+  <div class="brand"><img src="./icon-180.png" width="48" height="48" alt=""><div>吉米書房<small>GIMMY BOOKS</small></div></div>
   <div class="navActions">
-    <button id="refresh" title="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
-    <button id="help" aria-label="使用說明"><svg><use href="#info"/></svg></button>
-    <button class="primary" id="upload" hidden><svg><use href="#add"/></svg>匯入書籍</button>
+    <button id="refresh" title="更新書架" aria-label="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
+    <div id="importMenu" hidden>
+      <button class="primary" id="upload" aria-label="匯入書籍" aria-controls="importOptions" aria-expanded="false"><svg><use href="#add"/></svg><span>匯入書籍</span></button>
+      <div id="importOptions" hidden>
+        <button id="fileAction">選擇書檔或 ZIP</button>
+        <button id="folderAction">匯入資料夾</button>
+      </div>
+    </div>
+    <button id="help" aria-label="使用說明" title="使用說明"><svg><use href="#info"/></svg></button>
   </div>
 </header>
 <main class="wrap">
   <section id="login" hidden>
     <div class="cloudWelcome">
-  <div class="scene"><div class="eyebrow">LEAF READER　 /　 拾頁</div>
-  <h1>打開你的私人書房</h1><p>選一本書，從上次讀到的地方繼續。</p></div>
+  <div class="scene"><div class="panorama" aria-hidden="true"></div>
+  <div class="eyebrow">GIMMY BOOKS</div>
+  <h1>歡迎回到吉米書房</h1><p id="welcomeText"></p></div>
   <div class="choices">
     <h2>選擇書庫</h2>
-    <p>用同一個 Google 帳號，就能在手機、平板和電腦接續閱讀，並同步畫線和筆記。</p>
-    <button id="drive" class="primary">連結 Google Drive</button>
-    <p id="googleHint">「更新書架」透過專用服務驗證 Google 帳號，唯讀掃描「拾頁」。封面、分類和筆記另存於你的 Drive。</p>
-    <button id="device">在這台裝置閱讀　→</button>
-    <p>使用此瀏覽器的儲存空間。清除網站資料會移除本機書庫，請保留原始書檔。</p>
+    <p>登入同一個帳號，書架、進度和畫線筆記就能跟著你換裝置。</p>
+    <button id="drive" class="primary"><svg><use href="#cloudIcon"/></svg>連結 Google Drive</button>
+    <p id="googleHint">更新書架時，專用服務會驗證你的帳號，唯讀掃描「拾頁」資料夾。封面、分類和筆記另存於你的 Drive。</p>
+    <button id="device"><svg><use href="#bookIcon"/></svg>在這台裝置閱讀</button>
+    <p>只存於此瀏覽器，清除網站資料會移除本機書庫。請保留原始書檔。</p>
     <details id="setup" hidden><summary>設定 Google 登入</summary>
     <label for="client">OAuth 網頁用戶端 ID</label><input id="client" autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com">
     <p>只輸入公開 Client ID，請勿輸入密碼或用戶端密鑰。授權的 JavaScript 來源請填 <code id="origin"></code></p>
@@ -57,28 +71,41 @@
 </div>
   </section>
   <section id="library" hidden>
-    <div class="hero">
+    <div class="hero" id="hero">
+      <div class="panorama" aria-hidden="true"></div>
+      <div class="scenery" id="scenery" role="group" aria-label="書房場景">
+        <button id="scenePrev" aria-label="上一個場景"><svg><use href="#left"/></svg></button>
+        <button id="sceneList" title="切換場景" aria-haspopup="dialog"><svg><use href="#landscape"/></svg><span aria-live="polite"></span></button>
+        <button id="sceneNext" aria-label="下一個場景"><svg><use href="#right"/></svg></button>
+      </div>
+      <button id="featured" hidden aria-label="開啟焦點書籍"></button>
       <div class="intro">
-        <div id="kicker" class="eyebrow">我的私人藏書</div>
-        <h1 id="headline">從這一頁開始</h1>
-        <p id="subtitle">匯入 EPUB、PDF 或 MOBI，點開就能讀。</p>
-        <button id="heroAction" class="primary">匯入書籍</button>
-        <button id="folderAction">匯入資料夾</button>
+        <div class="eyebrow"><svg><use href="#markIcon"/></svg><span id="kicker"></span></div>
+        <h1 id="headline"></h1><p id="tagline" hidden></p>
+        <p id="subtitle"></p>
+        <div class="continue">
+          <button id="heroAction"><svg><use href="#bookIcon"/></svg><span></span></button>
+          <div id="meter" hidden><progress max="1" aria-label="閱讀進度"></progress><span></span></div>
+        </div>
       </div>
     </div>
     <div id="sourceLine" hidden>
-      <span>Google Drive　·　唯讀來源　/　<strong>拾頁</strong></span>
-      <span id="scanStatus" role="status">按「更新書架」掃描這個資料夾</span>
+      <span><svg><use href="#cloudIcon"/></svg>Google Drive<i>/</i><strong>拾頁</strong><small>唯讀</small></span>
+      <span id="scanStatus" role="status">按「更新書架」掃描新書</span>
     </div>
     <div id="importing" hidden role="status"><span></span><progress></progress></div>
     <div id="errors" role="alert" hidden></div>
     <div class="sectionHead">
       <h2 id="shelfTitle">試讀書架</h2><span id="count"></span>
       <div id="tools" hidden>
-        <label class="search"><svg><use href="#glass"/></svg><input type="search" aria-label="搜尋書名或作者" id="query" placeholder="搜尋書名或作者"></label>
+        <label class="search"><svg><use href="#glass"/></svg><input type="search" autocomplete="off" aria-label="搜尋書名或作者" id="query" placeholder="搜尋書名或作者"></label>
         <select id="series" aria-label="篩選套書" hidden><option value="">全部套書</option></select>
         <select id="format" aria-label="篩選格式"><option value="">全部格式</option><option>EPUB</option><option>PDF</option><option>MOBI</option></select>
         <select id="sort" aria-label="排序"><option value="active">最近閱讀</option><option value="new">最新匯入</option><option value="title">依書名</option></select>
+        <div id="views" role="group" aria-label="書架顯示方式">
+          <button id="grid" aria-label="封面排列" title="封面排列"><svg><use href="#gridIcon"/></svg></button>
+          <button id="rows" aria-label="清單排列" title="清單排列"><svg><use href="#rowsIcon"/></svg></button>
+        </div>
       </div>
     </div>
     <nav id="cats" aria-label="書籍分類"></nav>
