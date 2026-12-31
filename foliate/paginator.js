@@ -242,6 +242,20 @@ class View {
     }
     async load(src, afterLoad, beforeRender) {
         if (typeof src !== 'string') throw new Error(`${src} is not string`)
+        let chapter
+        if (typeof src === 'string' && src.startsWith('blob:')) {
+            const response = await fetch(src)
+            if (/html/i.test(response.headers.get('content-type') || '')) {
+                const text = await response.text()
+                const doc = new DOMParser().parseFromString(text,'text/html')
+                for (const el of doc.querySelectorAll('script,iframe,frame,object,embed,base,meta[http-equiv]')) el.remove()
+                const meta = doc.createElement('meta')
+                meta.httpEquiv = 'Content-Security-Policy'
+                meta.content = "default-src 'none'; style-src 'unsafe-inline' blob:; font-src blob: data:; img-src blob: data:; media-src blob: data:; form-action 'none'; base-uri 'none'"
+                doc.head.prepend(meta)
+                chapter = '<!DOCTYPE html>' + doc.documentElement.outerHTML
+            }
+        }
         return new Promise(resolve => {
             this.#iframe.addEventListener('load', () => {
                 const doc = this.document
@@ -271,11 +285,12 @@ class View {
 
                 resolve()
             }, { once: true })
-            this.#iframe.src = src
+            if (chapter) this.#iframe.srcdoc = chapter
+            else this.#iframe.src = src
         })
     }
     render(layout) {
-        if (!layout || !this.document) return
+        if (!layout || !this.document?.body) return
         this.#column = layout.flow !== 'scrolled'
         this.#layout = layout
         if (this.#column) this.columnize(layout)
@@ -670,7 +685,7 @@ export class Paginator extends HTMLElement {
     }
     #replaceBackground(background, columnCount) {
         const doc = this.#view?.document
-        if (!doc) return
+        if (!doc?.defaultView || !doc.documentElement) return
         const htmlStyle = doc.defaultView.getComputedStyle(doc.documentElement)
         const themeBgColor = htmlStyle.getPropertyValue('--theme-bg-color')
         if (background && themeBgColor) {
@@ -770,7 +785,7 @@ export class Paginator extends HTMLElement {
         return { height, width, margin, gap, columnWidth }
     }
     render() {
-        if (!this.#view) return
+        if (!this.#view?.document?.body) return
         this.#view.render(this.#beforeRender({
             vertical: this.#vertical,
             rtl: this.#rtl,

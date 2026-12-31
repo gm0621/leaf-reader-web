@@ -67,7 +67,9 @@ export class Shelf{
   }
   async sync(){
     const states=await this.store.states()
-    const next=new Map(),own=new Map()
+    // Drive listings can lag a successful write. Retain acknowledged rows and
+    // tombstones in this session until a newer row replaces them.
+    const next=new Map(this.records),own=new Map(this.own)
     for(const state of states){
       if(state.writer===this.writer)this.index=state.id
       for(const [key,value] of state.entries){

@@ -89,6 +89,20 @@ export class FixedLayout extends HTMLElement {
         iframe.setAttribute('part', 'filter')
         this.#root.append(element)
         if (!src) return { blank: true, element, iframe }
+        let chapter
+        if (typeof src === 'string' && src.startsWith('blob:')) {
+            const response = await fetch(src)
+            if (/html/i.test(response.headers.get('content-type') || '')) {
+                const text = await response.text()
+                const doc = new DOMParser().parseFromString(text,'text/html')
+                for (const el of doc.querySelectorAll('script,iframe,frame,object,embed,base,meta[http-equiv]')) el.remove()
+                const meta = doc.createElement('meta')
+                meta.httpEquiv = 'Content-Security-Policy'
+                meta.content = "default-src 'none'; style-src 'unsafe-inline' blob:; font-src blob: data:; img-src blob: data:; media-src blob: data:; form-action 'none'; base-uri 'none'"
+                doc.head.prepend(meta)
+                chapter = '<!DOCTYPE html>' + doc.documentElement.outerHTML
+            }
+        }
         return new Promise(resolve => {
             iframe.addEventListener('load', () => {
                 const doc = iframe.contentDocument
@@ -101,7 +115,8 @@ export class FixedLayout extends HTMLElement {
                     onZoom,
                 })
             }, { once: true })
-            iframe.src = src
+            if (chapter) iframe.srcdoc = chapter
+            else iframe.src = src
         })
     }
     #render(side = this.#side) {

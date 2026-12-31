@@ -89,6 +89,7 @@ class Reader {
     }
   }
   async openText(file) {
+    status('解析書籍…')
     const view=this.view=el('foliate-view')
     stage.append(view)
     await view.open(file)
@@ -99,7 +100,10 @@ class Reader {
     }
     this.marks.connect(view)
     view.addEventListener('external-link',e=>e.preventDefault())
-    view.addEventListener('load',e=>e.detail.doc.addEventListener('keydown',key))
+    view.addEventListener('load',e=>{
+      e.detail.doc.addEventListener('keydown',key)
+      if(!this.ready && current===this)status('排版中…')
+    })
     view.addEventListener('relocate',({detail:d})=>{
       if (current!==this) return
       const i=d.section?.current??0, n=d.section?.total||view.book.sections.length
@@ -128,7 +132,13 @@ class Reader {
       const index=view.book.sections.findIndex(section=>section.cfi===lastLocation)
       if (index>=0) lastLocation=index
     }
-    await view.init({lastLocation})
+    status('載入章節…')
+    let deadline
+    try {
+      await Promise.race([view.init({lastLocation}),new Promise((_,reject)=>{
+        deadline=setTimeout(()=>reject(Error('章節載入逾時')),30000)
+      })])
+    } finally {clearTimeout(deadline)}
     if (!this.position) throw Error('沒有可讀取的內容')
   }
   style() {

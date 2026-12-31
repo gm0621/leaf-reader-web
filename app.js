@@ -77,7 +77,8 @@ function manage(book) {
     toast('已移到「'+book.category+'」')
   },'primary')
   const remove=button('從書庫移除',()=>{
-    dialog('移除這本書？',el('p','所有裝置都會移除《'+book.title+'》和它的進度、畫線及筆記。匯入前的原始檔會保留。'),
+    const where=document.body.classList.contains('deviceLibrary')?'這台裝置將':'所有裝置都會'
+    dialog('移除這本書？',el('p',where+'移除《'+book.title+'》和它的進度、畫線及筆記。匯入前的原始檔會保留。'),
       button('取消',closeDialog),button('確定移除',async()=>{
         await api(path(book),{method:'DELETE'})
         closeDialog()
@@ -253,6 +254,8 @@ document.ondrop=e=>{
 $('refresh').onclick=async()=>{ await refresh(); if(!$('library').hidden) toast('書架已更新') }
 $('retry').onclick=refresh
 $('help').onclick=()=>dialog('使用拾頁',...[
+  ...(web?['各裝置連結同一個 Google 帳號就能共用書架。若選「在這台裝置閱讀」，書籍和筆記只存放在這個瀏覽器，清除網站資料會一併移除。',
+    '搬移私人書庫時請在電腦連結 Google Drive，按「匯入書籍」選取拾頁搬移包。核對帳號和本數後再確認，完成前請保持畫面開啟。']:[]),
   '一次選取多本書或整包 ZIP，也可以直接拖進書架。電腦可用「匯入資料夾」只選 EPUB。每本上限 256 MB，支援沒有 DRM 的 EPUB、MOBI 和未加密 PDF。',
   '匯入時自動分類。點書名下方的分類可修改，重新匯入同一檔案會保留原有設定。',
   '閱讀時長按或拖曳選字，再按「畫線摘錄」。右上角的筆記圖示可以新增想法、回到原文或匯出重點。圖片式 PDF 可寫整頁筆記。',
