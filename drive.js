@@ -88,7 +88,7 @@ export class Drive {
       res=await fetch(url,{...options,headers,cache:'no-store',referrerPolicy:'no-referrer',
         ...(scan?{redirect:'error',credentials:'omit'}:{}),
         signal:AbortSignal.timeout(scan||options.body?.size>1e6?600000:90000)})
-    }catch{throw Error('Drive 連線中斷，請確認網路後重試')}
+    }catch{throw Object.assign(Error('Drive 連線中斷，請確認網路後重試'),{network:true})}
     if(res.status===401&&retry){
       if(headers.Authorization==='Bearer '+this.#token){
         this.#pending??=this.renewDialog(()=>this.login(true)).finally(()=>this.#pending=null)
@@ -113,7 +113,7 @@ export class Drive {
       }
       const message=({401:'請重新連結 Google Drive',403:'請檢查 Drive 授權、容量及 API 設定',
         404:'雲端檔案已移動或移除，請更新書架',429:'請稍後再試，Drive 暫時限制請求次數'})[res.status]
-      throw Object.assign(Error(message||'Drive 未完成操作，請重新整理後再試'),{status:res.status})
+      throw Object.assign(Error(message||'Drive 未完成操作，請重新整理後再試'),{status:res.status,network:res.status>=500})
     }
     return res
   }

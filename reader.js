@@ -19,7 +19,15 @@ let current
 export const active=()=>!!current
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n))
 const stage=$('stage')
-const status=text=>{ $('saved').textContent=document.body.classList.contains('deviceLibrary')?text.replace('同步','儲存'):text }
+const status=text=>{
+  const classes=document.body.classList
+  if(classes.contains('deviceLibrary'))text=text.replace('同步','儲存')
+  else if(text==='已同步'){
+    if(classes.contains('pendingDrive'))text='已存本機，待同步'
+    else if(classes.contains('disconnected'))text='離線閱讀'
+  }
+  $('saved').textContent=text
+}
 
 export async function read(book,refresh) {
   if(current) return

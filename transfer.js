@@ -12,6 +12,45 @@ function confirmImport(total,added,destination){
 }
 const hex=bytes=>[...new Uint8Array(bytes)].map(v=>v.toString(16).padStart(2,'0')).join('')
 const check=ok=>{if(!ok)throw Error('搬移包格式有誤，請從原始書庫重新匯出')}
+export async function catalog(entries,BlobWriter,books,onProgress){
+  const {mode,location,offline}=await api('/api/session')
+  if(mode!=='Google Drive'||offline)throw Error('請先連結 Google Drive')
+  const files=new Map(entries.map(f=>[f.filename,f]))
+  const read=async(name,max)=>{
+    const f=files.get(name)
+    check(f&&!f.directory&&!f.encrypted&&f.uncompressedSize>0&&f.uncompressedSize<=max)
+    const b=await f.getData(new BlobWriter(),{checkSignature:true})
+    check(b.size===f.uncompressedSize)
+    return b
+  }
+  const manifest=JSON.parse(await (await read('leaf-catalog.json',8*1024*1024)).text())
+  check(manifest.version===1&&Array.isArray(manifest.books)&&manifest.books.length>0&&manifest.books.length<=3000)
+  const seen=new Set(),known=new Set(books.map(b=>b.id))
+  const items=manifest.books.map(m=>{
+    const {id,title,author,format,bytes,category,source}=m
+    check(typeof id==='string'&&/^[0-9a-f]{64}$/.test(id)&&!seen.has(id)&&typeof source==='string'&&/^[-\w]{6,180}$/.test(source))
+    check([title,author].every(s=>typeof s==='string'&&s.length<=180)&&title.trim()&&categories.includes(category))
+    check(['epub','pdf','mobi'].includes(format)&&Number.isSafeInteger(bytes)&&bytes>0&&bytes<=256*1024*1024)
+    seen.add(id)
+    const cover=async()=>{
+      if(!m.cover)return
+      const blob=await read('covers/'+id+'.jpg',150000)
+      check(hex(await blob.slice(0,3).arrayBuffer())==='ffd8ff')
+      return blob
+    }
+    return {id,title,author,format,bytes,category,source,cover}
+  })
+  const count=items.filter(m=>!known.has(m.id)).length
+  if(!count)return {added:0,skipped:items.length}
+  const ok=await new Promise(resolve=>{
+    dialog('匯入雲端書目',el('p',location),el('p','新增 '+count+' 本，書名、分類與封面會存到私人書庫，略過已有書籍。'),
+      el('p','此書目包不含書檔。原書放在「吉米書房」第一層後才能閱讀，請保持頁面開啟。'),
+      button('取消',closeDialog),button('確認匯入書目',()=>{resolve(true);closeDialog()},'primary'))
+    $('dialog').addEventListener('close',()=>resolve(false),{once:true})
+  })
+  if(!ok)return {added:0,skipped:0}
+  return api('/api/catalog',{method:'PUT',items,onProgress:n=>onProgress(n,items.length)})
+}
 export async function unpack(entries,BlobWriter,books){
   const lookup=new Map(entries.map(e=>[e.filename,e]))
   const read=async(name,max)=>{

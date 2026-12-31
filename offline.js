@@ -1,0 +1,256 @@
+import { $,button,dialog,closeDialog,el,toast } from './common.js'
+import { digest } from './import.js'
+
+const scope='gimmy-offline-v1:'+new URL('.',location.href).pathname
+const last=scope+'last'
+const token=row=>row?row[0]+':'+row[1]:0
+const message=()=>new Error('離線空間不足或無法寫入，請檢查裝置儲存空間')
+const isReading=k=>k.startsWith('progress/')||k.startsWith('mark/')
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+const mobile=()=>navigator.maxTouchPoints>0||matchMedia('(pointer: coarse)').matches
+export function lastAccount(){return localStorage.getItem(last)}
+export async function accountKey(store){
+  return digest(new Blob([store.clientId+'|'+store.user.permissionId]))
+}
+export function isEnabled(id){return (localStorage.getItem(scope+id)??(mobile()?'on':'off'))==='on'}
+function connect(id){
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open(scope+id,1)
+    req.onupgradeneeded=()=>req.result.createObjectStore('data')
+    req.onsuccess=()=>resolve(req.result)
+    req.onerror=()=>reject(message())
+  })
+}
+function resolveProgress(local,remote){
+  const pct=x=>Math.round((x?.position?.fraction||0)*100)+'%'
+  return new Promise(resolve=>{
+    const d=el('dialog')
+    const choose=(label,value)=>button(label,()=>{d.close();resolve(value)})
+    d.append(el('h2','同一本書有兩個閱讀位置'),el('p','離線期間其他裝置也翻過這本書，請選擇要保留的位置。'),
+      choose('保留本機 '+pct(local),true),choose('保留雲端 '+pct(remote),false))
+    d.oncancel=e=>e.preventDefault()
+    d.onclose=()=>d.remove()
+    document.body.append(d);d.showModal()
+  })
+}
+
+// Only this account's shelf and local outbox. No Google credentials are stored.
+export class Offline {
+  ready=new Set()
+  pending=new Map()
+  failed=new Set()
+  target=new Map()
+  aliases=new Map()
+  async open(id){
+    this.id=id
+    this.db=await connect(id)
+    const keys=await this.op('getAllKeys')
+    this.ready=new Set(keys.filter(k=>k.startsWith('file/')).map(k=>k.slice(5)))
+    await this.reload()
+    return this
+  }
+  op(method,key,value){
+    return new Promise((resolve,reject)=>{
+      const tx=this.db.transaction('data',method.startsWith('get')?'readonly':'readwrite')
+      const s=tx.objectStore('data')
+      const req=method==='put'?s.put(value,key):s[method](key)
+      tx.oncomplete=()=>resolve(req.result)
+      tx.onabort=()=>reject(message())
+    })
+  }
+  async reload(){this.pending=await this.op('get','outbox')||new Map()}
+  async restore(shelf){
+    shelf.records=await this.op('get','snapshot')||new Map()
+    this.shelf=shelf
+    this.target=this.selection(shelf)
+    if(!this.ready.size&&!this.pending.size)throw Error('尚未完成下載，請連線後開啟書架')
+    this.paint()
+  }
+  selection(shelf){
+    const selected=new Map()
+    for(const id of shelf.collections()[0].books){
+      const entry=shelf.value('book/'+id)
+      if(entry)selected.set(id,entry)
+    }
+    return selected
+  }
+  async snapshot(shelf,download=false){
+    if(this.stopped)return
+    this.shelf=shelf
+    const selected=this.selection(shelf)
+    this.target=selected
+    const saved=new Map(),gens=new Set([...selected.values()].map(b=>b.gen))
+    for(const [key,row] of shelf.records){
+      const [kind,id,book]=key.split('/')
+      if((kind==='book'&&selected.has(id))||(kind==='member'&&id==='shelf'&&selected.has(book))||
+         ((kind==='category'||isReading(key))&&gens.has(id)))saved.set(key,row)
+    }
+    await this.op('put','snapshot',saved)
+    localStorage.setItem(last,this.id)
+    for(const id of this.ready)if(!selected.has(id)){
+      this.ready.delete(id)
+      await this.op('delete','file/'+id)
+      await this.op('delete','cover/'+id)
+    }
+    if(download)this.retry()
+    this.paint()
+  }
+  retry(){
+    if(this.running||this.stopped||this.shelf.store.offline||!navigator.onLine)return
+    this.failed.clear()
+    this.running=true
+    this.download().catch(()=>toast(message().message)).finally(()=>{this.running=false;this.paint()})
+  }
+  async download(){
+    while(!this.stopped&&navigator.onLine){
+      const id=[...this.target.keys()].find(id=>!this.ready.has(id)&&!this.failed.has(id))
+      if(!id)return
+      const entry=this.target.get(id)
+      this.paint()
+      try{
+        if(entry.meta.format==='pdf'&&'serviceWorker' in navigator){
+          const reg=await navigator.serviceWorker.getRegistration()
+          if(reg?.active)await preparePDF(reg.active)
+        }
+        const blob=await this.shelf.remoteFile(entry,id)
+        if(this.stopped||this.target.get(id)?.gen!==entry.gen)continue
+        if(blob.size!==entry.meta.bytes||!entry.source&&await digest(blob)!==id)throw Error('書檔檢查失敗')
+        let cover
+        if(entry.cover)try{cover=await (await this.shelf.store.cover(entry.cover)).arrayBuffer()}catch{}
+        const data={bytes:await blob.arrayBuffer()}
+        if(this.stopped||this.target.get(id)?.gen!==entry.gen)continue
+        if(cover)await this.op('put','cover/'+id,cover)
+        await this.op('put','file/'+id,data)
+        if(!this.stopped&&this.target.has(id))this.ready.add(id)
+        else if(!this.stopped){
+          await this.op('delete','file/'+id)
+          await this.op('delete','cover/'+id)
+        }
+      }catch(e){
+        this.failed.add(id)
+        this.error=e.message
+        if(e.message===message().message||e.network)break
+      }
+      this.paint()
+    }
+  }
+  async read(id,kind){
+    if(kind==='cover'){
+      const bytes=await this.op('get','cover/'+id)
+      return bytes?new Blob([bytes],{type:'image/jpeg'}):null
+    }
+    const data=await this.op('get','file/'+id)
+    if(!data){this.ready.delete(id);return}
+    return new Blob([data.bytes])
+  }
+  row(key){return this.pending.get(key)?.row}
+  revision(value){return this.aliases.get(value)??value}
+  async queue(changes,shelf){
+    const next=new Map(this.pending)
+    for(const [key,value] of changes){
+      const old=next.get(key)
+      const base=old?.base??token(shelf.records.get(key))
+      if(!value&&!base&&key.startsWith('mark/'))next.delete(key)
+      else next.set(key,{base,row:[Date.now(),crypto.randomUUID(),value]})
+    }
+    await this.op('put','outbox',next)
+    this.pending=next
+    this.paint()
+  }
+  async flush(shelf){
+    if(!this.pending.size)return
+    const changes=[],resolved=[],gens=new Set()
+    for(const [key,row] of shelf.records)if(key.startsWith('book/')&&row[2])gens.add(row[2].gen)
+    let split=false
+    for(const [key,{base,row}] of this.pending){
+      if(!gens.has(key.split('/')[1]))continue
+      const remote=shelf.records.get(key),value=row[2]
+      let dest=key
+      if(!same(value,remote?.[2])){
+        if(token(remote)!==base){
+          if(key.startsWith('progress/')){
+            if(!await resolveProgress(value,remote?.[2])){resolved.push([row,key,false]);continue}
+          }else{
+            // Concurrent edits to one note are kept as two notes. Never
+            // silently delete a remote edit or reassign it to another book.
+            split=true
+            if(!value){resolved.push([row,key,false]);continue}
+            dest=key.slice(0,key.lastIndexOf('/')+1)+row[1]
+          }
+        }
+        changes.push([dest,value])
+      }
+      resolved.push([row,key,dest===key])
+    }
+    if(changes.length)await shelf.commit(changes)
+    const left=new Map(this.pending)
+    for(const [row,key,alias] of resolved){
+      if(alias)this.aliases.set(token(row),token(shelf.records.get(key)))
+      left.delete(key)
+    }
+    await this.snapshot(shelf)
+    await this.op('put','outbox',left)
+    this.pending=left
+    if(split)toast('其他裝置也改過筆記，已保留雲端內容與本機新增的版本')
+    else if(left.size)toast('原書已移除，仍保留本機待同步紀錄')
+    else toast('離線紀錄已同步到 Google Drive')
+    this.paint()
+  }
+  paint(){
+    if(this.stopped)return
+    const bar=$('offlineBar')
+    if(!bar)return
+    bar.hidden=false
+    document.dispatchEvent(new CustomEvent('offline-books',{detail:this.ready}))
+    const pending=this.pending.size
+    const online=!this.shelf?.store.offline&&navigator.onLine&&!this.shelf?.disconnected
+    $('offlineStatus').textContent=(online?'':'離線中 · ')+
+      (this.running?'下載中 ':'可離線閱讀 ')+this.ready.size+' / '+this.target.size+' 本'+
+      (this.failed.size?' · '+this.failed.size+' 本未完成':'')+
+      (pending?' · '+pending+' 筆待同步':'')
+    document.body.classList.toggle('pendingDrive',!!pending)
+    document.body.classList.toggle('disconnected',!online)
+    if(!$('reader').hidden&&['已同步','已存本機，待同步','離線閱讀'].includes($('saved').textContent))
+      $('saved').textContent=pending?'已存本機，待同步':online?'已同步':'離線閱讀'
+    for(const b of document.querySelectorAll('[data-cached-book]'))b.hidden=!this.ready.has(b.dataset.cachedBook)
+  }
+  async clear(){
+    await this.reload()
+    if(this.pending.size)throw Error('仍有離線紀錄，請先連結原帳號完成同步')
+    this.stopped=true
+    await this.op('clear')
+    this.db.close()
+    this.ready.clear()
+    document.dispatchEvent(new CustomEvent('offline-books',{detail:this.ready}))
+    if(lastAccount()===this.id)localStorage.removeItem(last)
+    document.body.classList.remove('pendingDrive','disconnected')
+  }
+}
+export function settings(shelf,enable,disable,refresh){
+  const cache=shelf.cache
+  const actions=el('div',null,'actions')
+  if(cache){
+    actions.append(button('重新下載未完成的書',()=>{closeDialog();cache.retry()}),
+      button('關閉並清除離線書檔',async()=>{await disable();closeDialog();await refresh()}))
+  }else actions.append(button('開啟自動下載',async()=>{await enable();closeDialog();await refresh()},'primary'))
+  dialog('離線閱讀',el('p','這台裝置會保存「我的書架」裡的原書與閱讀紀錄。移出書架會清除該本下載。共用裝置請關閉此功能。'),
+    el('p','等書旁顯示「已下載」再離線。重新連線後請保持書房開啟，必要時連結原 Google 帳號。同步前請勿清除網站資料。'),
+    ...(cache?.failed.size?[el('p','下載未完成，'+(cache.error||'請檢查連線及可用空間。'))]:[]),actions)
+}
+export function preference(id,enabled){localStorage.setItem(scope+id,enabled?'on':'off')}
+
+let pdfReady
+function preparePDF(worker){
+  return pdfReady??=new Promise((resolve,reject)=>{
+    const {port1,port2}=new MessageChannel()
+    const finish=ok=>{
+      clearTimeout(timeout)
+      port1.close()
+      if(ok)resolve()
+      else{pdfReady=null;reject(Error('PDF 離線資源未完成，請連線後重試'))}
+    }
+    const timeout=setTimeout(()=>finish(false),180000)
+    port1.onmessage=e=>finish(e.data)
+    worker.postMessage({type:'pdf-offline'},[port2])
+  })
+}

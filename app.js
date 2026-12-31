@@ -320,6 +320,12 @@ function card(book,onShelf) {
   }
   const line=el('span',null,'detail')
   line.append(el('small',book.format.toUpperCase()),el('span',book.position ? percent(book.position.fraction) : '未讀'))
+  if(cloud&&onShelf){
+    const badge=el('small','已下載','offlineBadge')
+    badge.dataset.cachedBook=book.id
+    badge.hidden=!cached.has(book.id)
+    info.append(badge)
+  }
   const edit=button(book.category+'  ›',()=>manage(book),'category')
   edit.title='變更分類或管理書籍'
   const progress=el('progress')
@@ -518,6 +524,8 @@ function render() {
     covers.delete(key)
   }
 }
+let cached=new Set()
+document.addEventListener('offline-books',e=>{cached=e.detail})
 async function refresh() {
   if (loading || busy || saving || active() || $('dialog').open) return
   loading=true
@@ -527,6 +535,10 @@ async function refresh() {
     let after='', all=[], collections
     do {
       const batch=await api('/api/books?after='+after)
+      if(!after){
+        document.body.classList.toggle('offlineShelf',!!batch.offline)
+        if(batch.offline){view='shelf';resetBatch()}
+      }
       collections??=batch.collections
       all.push(...batch.books)
       after=batch.next
@@ -537,10 +549,11 @@ async function refresh() {
     cloud=web&&state.mode==='Google Drive'
     document.body.classList.toggle('cloudShelf',cloud)
     $('sourceLine').hidden=!cloud
+    $('offlineBar').hidden=!cloud
     $('status').textContent=cloud?'更新書架':state.mode || (preview?'本機試用':'已同步')
     $('storage').textContent=state.location || (preview?'本機試用版 · 書籍只存放在這台電腦':'私人書庫 · 書籍與筆記儲存在自己的伺服器')
     $('logout').hidden=preview
-    if(web) $('logout').textContent=state.local?'切換書庫':'登出'
+    if(web) $('logout').textContent=state.local||state.offline?'切換書庫':'登出'
     $('refresh').hidden=false
     show('library')
     render()
@@ -571,6 +584,16 @@ async function add(files,sample) {
         configure({useWebWorkers:false})
         const reader=new ZipReader(new BlobReader(file))
         const index=await reader.getEntries()
+        if(web&&index.some(e=>e.filename==='leaf-catalog.json')){
+          const result=await (await import('./transfer.js')).catalog(index,BlobWriter,books,(n,total)=>{
+            bar.max=total;bar.value=n
+            progress.querySelector('span').textContent='正在同步雲端書目與封面 '+n+' / '+total
+          })
+          added+=result.added;duplicate+=result.skipped
+          $('scanStatus').textContent='已匯入書目 '+added+' 本，略過 '+duplicate+' 本'
+          books=(await api('/api/books?after=')).books
+          continue
+        }
         if (index.some(e=>e.filename==='leaf-library.json')) {
           if (!web) throw Error('這是網頁版搬移包，請在吉米書房網頁版匯入')
           list.push(...await (await import('./transfer.js')).unpack(index,BlobWriter,books))
@@ -721,12 +744,14 @@ $('help').onclick=()=>dialog('使用吉米書房',...[
   '點場景名稱可選擇三間書房，左右箭頭可以直接換景。主題會套用至整個書房和閱讀工具列。場景與書架排列只會記在這台裝置。',
   ...(web?['按「更新書架」只會掃描 Google Drive「吉米書房」這一層的 EPUB、PDF 和 MOBI，略過捷徑與子資料夾。書檔維持原位，重複內容不會覆蓋筆記。請保留原檔以便閱讀。',
     '各裝置連結同一個 Google 帳號就能共用書架。請保留 Drive 內的「吉米書房・私人書庫」與書庫索引。舊版建立的書庫可繼續使用。',
+    '手機和平板會自動下載「我的書架」裡的書。電腦可從「離線設定」開啟。看到「已下載」後，即使沒有網路也能讀。移出書架或登出會清除下載。',
+    '離線進度、畫線與筆記會先存在這台裝置。連網後開著書房，必要時重新連結原 Google 帳號。請等同步完成再換裝置或清除網站資料。',
     '若選「在這台裝置閱讀」，書籍和筆記只存放在這個瀏覽器，清除網站資料會一併移除。',
     '搬移私人書庫時請在電腦連結 Google Drive，按「匯入書籍」選取搬移包。核對帳號和本數後再確認，完成前請保持畫面開啟。']:[]),
   '一次選取多本書或整包 ZIP，也可以直接拖進書架。電腦可用「匯入資料夾」只選 EPUB。每本上限 256 MB，支援沒有 DRM 的 EPUB、MOBI 和未加密 PDF。',
   '在全部書庫按「整理分類」，可先檢視並調整分類建議，再一次儲存。會保留手動分類。匯入時自動分類。點書名下方的分類可修改，重新匯入同一檔案會保留原有設定。',
   '閱讀時長按或拖曳選字，再按「畫線摘錄」。右上角的筆記圖示可以新增想法、回到原文或匯出重點。圖片式 PDF 可寫整頁筆記。',
-  '在 Safari 分享選單或 Chrome 選單選「加入主畫面」。需連線到書庫才能開書與同步。'
+  '在 Safari 分享選單或 Chrome 選單選「加入主畫面」。首次使用請保持連線。'
 ].map(t=>el('p',t)))
 if(!web) $('loginForm').onsubmit=async e=>{
   e.preventDefault()

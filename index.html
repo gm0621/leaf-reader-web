@@ -11,6 +11,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; frame-src blob: https://accounts.google.com/gsi/; connect-src 'self' blob: https://accounts.google.com/gsi/ https://www.googleapis.com https://leaf-folder-reader.jqnets.workers.dev; style-src 'self' 'unsafe-inline' blob: https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; media-src blob: data:">
 <link rel="modulepreload" href="./web-library.js">
 <link rel="modulepreload" href="./drive.js">
+<link rel="modulepreload" href="./offline.js">
 <link rel="modulepreload" href="./collections.js">
 <title>吉米書房 · Gimmy Books</title>
 <link rel="manifest" href="./manifest.webmanifest">
@@ -50,7 +51,7 @@
 </svg>
 <header class="nav wrap">
   <div class="brand"><img src="./icon-180.png" width="48" height="48" alt=""><div>吉米書房<small>GIMMY BOOKS</small></div>
-    <button id="version" title="檢查吉米書房更新"><b>v0.7.1</b><span>檢查更新</span></button>
+    <button id="version" title="檢查吉米書房更新"><b>v0.8.0</b><span>檢查更新</span></button>
   </div>
   <div class="navActions">
     <button id="refresh" title="更新書架" aria-label="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
@@ -76,6 +77,7 @@
     <button id="drive" class="primary"><svg><use href="#cloudIcon"/></svg>連結 Google Drive</button>
     <p id="googleHint">更新書架時，專用服務會驗證你的帳號，唯讀掃描「吉米書房」資料夾。封面、分類和筆記另存於你的 Drive。</p>
     <button id="device"><svg><use href="#bookIcon"/></svg>在這台裝置閱讀</button>
+    <button id="offlineLogin" hidden>開啟離線書架</button>
     <p>只存於此瀏覽器，清除網站資料會移除本機書庫。請保留原始書檔。</p>
     <details id="setup" hidden><summary>設定 Google 登入</summary>
     <label for="client">OAuth 網頁用戶端 ID</label><input id="client" autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com">
@@ -108,6 +110,7 @@
       <span><svg><use href="#cloudIcon"/></svg>Google Drive<i>/</i><strong>吉米書房</strong><small>唯讀</small></span>
       <span id="scanStatus" role="status">按「更新書架」掃描新書</span>
     </div>
+    <div id="offlineBar" hidden><span id="offlineStatus" role="status">尚未開啟離線閱讀</span><button id="offlineAction">離線設定</button></div>
     <div id="importing" hidden role="status"><span></span><progress></progress></div>
     <div id="errors" role="alert" hidden></div>
     <nav class="collections" aria-label="書庫與清單">

@@ -557,3 +557,9 @@ dialog:has(.reviewRows){width:min(94vw,680px);max-height:93dvh}
   #organize{grid-column:3;grid-row:1;height:44px;padding-inline:6px;font-size:13px}
   .sectionHead:has(#organize:not([hidden])) #series{grid-column:1/-1;width:100%}
 }
+#offlineBar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 3px 0;color:var(--muted);font-size:13px}
+#offlineAction,.offlineBadge{color:var(--ink);background:var(--soft);border-radius:9px;font-size:12px;padding:5px 10px;min-height:30px}
+.bookInfo .offlineBadge{display:inline-block;margin-top:3px;min-height:auto;padding:2px 6px}
+.offlineShelf :is(#importMenu,#organize,#selectBooks,#allBooks,.listNav,.bookActions,#refresh,#samples,#try,#sourceLine){display:none!important}
+.offlineShelf .book{cursor:pointer}
+.pendingDrive #offlineStatus{font-weight:bold;color:var(--tab)}
