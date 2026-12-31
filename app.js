@@ -1,5 +1,5 @@
 import { $, api, path, button, el, dialog, closeDialog, toast, safe, put, percent, web } from './common.js'
-import { categories } from './classify.js'
+import { categories,suggest } from './classify.js'
 import { importBook } from './import.js'
 import { read, active } from './reader.js'
 import { setupUpdates } from './update.js'
@@ -28,6 +28,7 @@ function setScene(index){
   sceneIndex=(index+scenes.length)%scenes.length
   const scene=scenes[sceneIndex]
   document.body.dataset.scene=scene.id
+  document.querySelector('meta[name=theme-color]').content=getComputedStyle(document.body).getPropertyValue('--paper').trim()
   $('sceneList').querySelector('span').textContent=scene.name
   $('sceneList').setAttribute('aria-label','切換場景，目前為'+scene.name)
   if($('welcomeText'))$('welcomeText').textContent=scene.line
@@ -47,7 +48,7 @@ $('sceneList').onclick=()=>{
     option.append(img,label)
     list.append(option)
   })
-  dialog('換個地方讀書',list)
+  dialog('切換書房主題',list)
 }
 setScene(sceneIndex)
 const show=id=>{
@@ -95,7 +96,83 @@ function bookCover(book){
   return cover
 }
 let groups=[{id:'shelf',name:'我的書架',books:[]}],view='all',saving=false
+let picking=false,results=[]
+const picked=new Set()
+function resetBatch(){
+  picking=false
+  picked.clear()
+}
+function toggleBatch(){
+  if(picking)resetBatch()
+  else picking=true
+  render()
+}
+$('selectBooks').onclick=$('cancelBatch').onclick=toggleBatch
+$('clearSelection').onclick=()=>{picked.clear();paintSelection()}
+$('selectAll').onchange=()=>{
+  for(const id of results){
+    if($('selectAll').checked)picked.add(id)
+    else picked.delete(id)
+  }
+  paintSelection()
+}
+function paintSelection(){
+  if(!picking)return
+  const total=results.length,n=results.filter(id=>picked.has(id)).length
+  $('selectAll').disabled=!total
+  $('selectAll').checked=total>0&&n===total
+  $('selectAll').indeterminate=n>0&&n<total
+  $('allLabel').textContent='全選結果 '+total
+  $('selectedCount').textContent='已選 '+picked.size+' 本'
+  $('clearSelection').disabled=$('batchShelf').disabled=$('batchLists').disabled=!picked.size
+  for(const b of $('cards').querySelectorAll('[data-pick]')){
+    b.setAttribute('aria-checked',String(picked.has(b.dataset.pick)))
+  }
+}
+function setBatchUI(list){
+  $('selectBooks').hidden=view!=='all'||!books.length
+  if($('selectBooks').hidden)resetBatch()
+  if(picking){
+    const live=new Set(books.map(b=>b.id))
+    for(const id of picked)if(!live.has(id))picked.delete(id)
+  }
+  results=picking?list.map(b=>b.id):[]
+  $('selectBooks').setAttribute('aria-pressed',String(picking))
+  $('batch').hidden=!picking
+  document.body.classList.toggle('picking',picking)
+}
+function pick(id){
+  if(picked.has(id))picked.delete(id)
+  else picked.add(id)
+  paintSelection()
+}
+function addBatch(group,name){
+  if(!picked.size)return
+  const dest=group?.name||name.trim()
+  const existing=new Set(group?.books)
+  const added=[...picked].filter(id=>!existing.has(id)).length
+  return saveGroup({op:'batch',id:group?.id,name,books:[...picked]},()=>{
+    if($('dialog').open)closeDialog()
+    resetBatch()
+    toast(added?'已加入「'+dest+'」'+added+' 本，重複的書已略過':'所選書籍都已在「'+dest+'」')
+  })
+}
+$('batchShelf').onclick=safe(()=>addBatch(groups[0]))
+$('batchLists').onclick=()=>{
+  const options=el('div',null,'listChoices')
+  for(const group of groups.slice(1)){
+    const added=group.books.filter(id=>picked.has(id)).length
+    const option=button('',()=>addBatch(group))
+    option.disabled=added===picked.size
+    option.append(icon(option.disabled?'check':'add'),el('span',group.name),
+      el('small',option.disabled?'已全部加入':added?'已有 '+added+' 本':group.books.length+' 本'))
+    options.append(option)
+  }
+  const create=button('新增清單',()=>listForm(null,null,true),'primary')
+  dialog('將 '+picked.size+' 本書加入清單',el('p','選擇一份清單，已在清單中的書會自動略過。'),options,create)
+}
 function switchView(id){
+  resetBatch()
   view=id
   $('query').value=$('format').value=$('series').value=category=''
   limit=48
@@ -155,18 +232,19 @@ async function saveGroup(change,onSuccess){
     saving=false
   }
 }
-function listForm(book,list){
+function listForm(book,list,batch=false){
   const field=el('input'),form=el('form',null,'listForm')
   field.placeholder='例如，週末想讀'
   field.setAttribute('aria-label','清單名稱')
   field.maxLength=40
   field.required=true
   field.value=list?.name||''
-  const submit=el('button',list?'儲存名稱':book?'建立並加入':'建立清單','primary')
+  const submit=el('button',list?'儲存名稱':book||batch?'建立並加入':'建立清單','primary')
   submit.type='submit'
   form.append(field,submit)
   form.onsubmit=safe(e=>{
     e.preventDefault()
+    if(batch)return addBatch(null,field.value)
     return saveGroup({op:list?'rename':'create',id:list?.id,name:field.value,book:book?.id},()=>{
       closeDialog()
       toast(list?'已更新清單名稱':book?'已加入「'+field.value.trim()+'」':'已建立「'+field.value.trim()+'」')
@@ -181,7 +259,7 @@ function listForm(book,list){
         toast('已刪除清單')
       }),'danger'))
   },'danger'))
-  dialog(list?'管理清單':'新增清單',el('p',book?'建立後將《'+book.title+'》加入這份清單。':'清單名稱'),form,...controls)
+  dialog(list?'管理清單':'新增清單',el('p',batch?'建立後加入所選的 '+picked.size+' 本書。':book?'建立後將《'+book.title+'》加入這份清單。':'清單名稱'),form,...controls)
   field.focus()
 }
 function icon(name){
@@ -250,7 +328,16 @@ function card(book,onShelf) {
   const detail=el('span',null,'bookProgress')
   detail.append(line,progress)
   open.append(detail)
-  box.append(open,bookActions(book,edit,onShelf))
+  if(picking){
+    open.dataset.pick=book.id
+    open.setAttribute('role','checkbox')
+    open.setAttribute('aria-label','選取 '+book.title)
+    open.onclick=()=>pick(book.id)
+    const check=el('span',null,'pickBox')
+    check.append(icon('check'))
+    open.append(check)
+    box.append(open)
+  }else box.append(open,bookActions(book,edit,onShelf))
   return box
 }
 
@@ -283,7 +370,7 @@ function feature(book,current){
   $('tagline').textContent=split?.[2]||''
   $('subtitle').textContent=book?[book.author,book.category,book.format.toUpperCase()].filter(Boolean).join('  ·  '):
     browse?(view==='shelf'?'在全部書庫按「＋」，把想讀的書放到這裡。':'在書籍旁按清單圖示，加入這份清單。'):
-    cloud?'把書放進 Drive 的「拾頁」資料夾，再按「更新書架」。':'匯入 EPUB、PDF 或 MOBI，開始你的藏書。'
+    cloud?'把書放進 Drive 的「吉米書房」資料夾，再按「更新書架」。':'匯入 EPUB、PDF 或 MOBI，開始你的藏書。'
   meter.hidden=!book?.position
   if(book?.position){
     meter.querySelector('progress').value=book.position.fraction||0
@@ -316,7 +403,7 @@ function manage(book) {
   },'primary')
   const remove=button('從書庫移除',()=>{
     const where=document.body.classList.contains('deviceLibrary')?'這台裝置將':'所有裝置都會'
-    const info=book.linked?'來源檔案會保留。若未把它移出「拾頁」，下次掃描會重新加入。':'匯入前的原始檔會保留。'
+    const info=book.linked?'來源檔案會保留。若未把它移出「吉米書房」，下次掃描會重新加入。':'匯入前的原始檔會保留。'
     dialog('移除這本書？',el('p',where+'移除《'+book.title+'》和它的進度、畫線及筆記。'+info),
       button('取消',closeDialog),button('確定移除',async()=>{
         await api(path(book),{method:'DELETE'})
@@ -325,6 +412,58 @@ function manage(book) {
       },'danger'))
   },'danger')
   dialog(book.title,el('p',book.format.toUpperCase()+'　'+(book.author||'')),el('h3','書籍分類'),el('p',label),select,fields,save,remove)
+}
+$('organize').onclick=()=>{
+  const eligible=books.filter(b=>b.reason!=='手動指定')
+  const rows=eligible.map(b=>({b,to:suggest(b).category}))
+  rows.sort((a,b)=>Number(a.b.category===a.to)-Number(b.b.category===b.to)||
+    Number(b.b.category==='待分類')-Number(a.b.category==='待分類')||a.b.title.localeCompare(b.b.title,'zh-TW'))
+  const summary=el('p','依書名和既有書目線索整理全部書庫。手動指定的 '+(books.length-eligible.length)+' 本會保留。')
+  const panel=el('div',null,'reviewRows')
+  const actions=el('div',null,'actions')
+  const changes=()=>rows.filter(({b,to})=>b.category!==to).map(({b,to})=>({id:b.id,from:b.category,category:to}))
+  const save=button('',async()=>{
+    const items=changes()
+    if(!items.length||saving||busy||loading)return
+    saving=true
+    const modal=$('dialog')
+    const prevent=e=>e.preventDefault()
+    modal.addEventListener('cancel',prevent)
+    modal.inert=true
+    save.textContent='儲存中…'
+    try{
+      const updates=await put('/api/reclassify',items)
+      const byId=new Map(books.map(b=>[b.id,b]))
+      for(const update of updates)Object.assign(byId.get(update.id),update)
+      closeDialog()
+      switchView('all')
+      toast('已重新分類 '+updates.length+' 本書')
+    }catch(e){groupError(e.message)}
+    finally{saving=false;modal.inert=false;modal.removeEventListener('cancel',prevent);count()}
+  },'primary')
+  function count(){
+    const n=changes().length
+    save.disabled=!n
+    save.textContent='套用 '+n+' 本變更'
+  }
+  for(const row of rows){
+    const {b,to}=row
+    const label=el('label'),name=el('span',b.title),select=el('select')
+    name.append(el('small','原分類　'+b.category))
+    select.setAttribute('aria-label','分類 '+b.title)
+    for(const c of categories)select.add(new Option(c,c,false,c===to))
+    label.classList.toggle('changed',to!==b.category)
+    select.onchange=()=>{
+      row.to=select.value
+      label.classList.toggle('changed',row.to!==b.category)
+      count()
+    }
+    label.append(name,select)
+    panel.append(label)
+  }
+  count()
+  actions.append(button('取消',closeDialog),save)
+  dialog('整理書籍分類',summary,panel,actions)
 }
 function render() {
   const current=destinations()
@@ -358,6 +497,8 @@ function render() {
   if ($('sort').value==='title') list.sort((a,b)=>a.title.localeCompare(b.title,'zh-TW'))
   if ($('sort').value==='new') list.sort((a,b)=>b.created-a.created)
   if (series.value) list.sort((a,b)=>(a.volume||Infinity)-(b.volume||Infinity))
+  setBatchUI(list)
+  $('organize').hidden=!books.length||!!current||picking
   $('count').textContent=books.length?list.length+' 本':''
   $('empty').hidden=list.length>0||(!recent&&!current)
   if(!$('empty').hidden){
@@ -370,6 +511,7 @@ function render() {
   displayLayout()
   feature(recent,current)
   $('cards').replaceChildren(...list.slice(0,limit).map(b=>card(b,shelf.has(b.id))))
+  paintSelection()
   const visible=new Set([...document.querySelectorAll('.cover[data-url]')].map(e=>e.dataset.url))
   for(const [key,entry] of covers)if(!visible.has(key)){
     if(entry.url)URL.revokeObjectURL(entry.url)
@@ -489,6 +631,7 @@ $('fileAction').onclick=()=>{importOptions(false);$('files').click()}
 document.addEventListener('click',e=>{if(!$('importMenu').contains(e.target))importOptions(false)})
 document.addEventListener('focusin',e=>{if(!$('importMenu').contains(e.target))importOptions(false)})
 document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&picking&&!$('dialog').open&&!active()&&$('importOptions').hidden&&e.target.tagName!=='INPUT')toggleBatch()
   if(e.key==='Escape'&&!$('importOptions').hidden){importOptions(false);$('upload').focus()}
 })
 $('files').onchange=safe(()=>add($('files').files))
@@ -524,7 +667,7 @@ async function scanFolder(){
   // Do not let a second import, sign-out, or reading session race this scan.
   $('library').inert=true
   report.hidden=true
-  line.textContent='正在掃描「拾頁」…'
+  line.textContent='正在掃描「吉米書房」…'
   try {
     const files=await api('/api/source')
     const known=new Set(books.map(b=>b.id))
@@ -549,7 +692,7 @@ async function scanFolder(){
       $('sort').value='new';limit=48
     }
     line.textContent=files.length?'已掃描 '+files.length+' 本　新增 '+added+' 本　略過 '+duplicate+' 本重複書籍'+
-      (errors.length?'　失敗 '+errors.length+' 本':''):'「拾頁」裡沒有 EPUB、PDF 或 MOBI'
+      (errors.length?'　失敗 '+errors.length+' 本':''):'「吉米書房」裡沒有 EPUB、PDF 或 MOBI'
   }catch(e){
     line.textContent='掃描未完成，請重試'
     errors.push(e.message)
@@ -572,14 +715,15 @@ $('refresh').onclick=safe(async()=>{
 $('retry').onclick=refresh
 $('help').onclick=()=>dialog('使用吉米書房',...[
   '掃描或匯入的書會進入「全部書庫」。按書旁的「＋」加入我的書架，再按勾號即可移出。閱讀或加入清單都不會自動上架。',
+  '在全部書庫按「多選」，點書籍或全選搜尋結果，再按「加入我的書架」或「加入清單」。切換搜尋或分類時保留勾選，切換書架則會取消。',
   '按「新增清單」自訂書單。點書旁的清單圖示可加入多份清單。選取清單後，按鉛筆可更名或刪除清單，不影響書庫和筆記。',
   '點名稱旁的版本號檢查程式更新。按「立即更新」會重新載入網頁。',
-  '點場景名稱可選擇三間書房，左右箭頭可以直接換景。場景與書架排列只會記在這台裝置。',
-  ...(web?['按「更新書架」只會掃描 Google Drive「拾頁」這一層的 EPUB、PDF 和 MOBI，略過捷徑與子資料夾。書檔維持原位，重複內容不會覆蓋筆記。請保留原檔以便閱讀。',
+  '點場景名稱可選擇三間書房，左右箭頭可以直接換景。主題會套用至整個書房和閱讀工具列。場景與書架排列只會記在這台裝置。',
+  ...(web?['按「更新書架」只會掃描 Google Drive「吉米書房」這一層的 EPUB、PDF 和 MOBI，略過捷徑與子資料夾。書檔維持原位，重複內容不會覆蓋筆記。請保留原檔以便閱讀。',
     '各裝置連結同一個 Google 帳號就能共用書架。若選「在這台裝置閱讀」，書籍和筆記只存放在這個瀏覽器，清除網站資料會一併移除。',
     '搬移私人書庫時請在電腦連結 Google Drive，按「匯入書籍」選取搬移包。核對帳號和本數後再確認，完成前請保持畫面開啟。']:[]),
   '一次選取多本書或整包 ZIP，也可以直接拖進書架。電腦可用「匯入資料夾」只選 EPUB。每本上限 256 MB，支援沒有 DRM 的 EPUB、MOBI 和未加密 PDF。',
-  '匯入時自動分類。點書名下方的分類可修改，重新匯入同一檔案會保留原有設定。',
+  '在全部書庫按「整理分類」，可先檢視並調整分類建議，再一次儲存。會保留手動分類。匯入時自動分類。點書名下方的分類可修改，重新匯入同一檔案會保留原有設定。',
   '閱讀時長按或拖曳選字，再按「畫線摘錄」。右上角的筆記圖示可以新增想法、回到原文或匯出重點。圖片式 PDF 可寫整頁筆記。',
   '在 Safari 分享選單或 Chrome 選單選「加入主畫面」。需連線到書庫才能開書與同步。'
 ].map(t=>el('p',t)))

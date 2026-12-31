@@ -88,8 +88,8 @@ export class Drive {
     if(!res.ok) {
       if(scan){
         const {error}=await res.json().catch(()=>({}))
-        const msg=({owner:'請使用吉米書房書庫的擁有者帳號登入',folder:'找不到「拾頁」資料夾，請確認名稱和檢視權限',
-          removed:'原書已移出「拾頁」或內容有變動，請更新書架',changed:'書檔正在同步，請稍後更新書架',
+        const msg=({owner:'請使用吉米書房書庫的擁有者帳號登入',folder:'找不到「吉米書房」資料夾，請確認名稱和檢視權限',
+          removed:'原書已移出「吉米書房」或內容有變動，請更新書架',changed:'書檔正在同步，請稍後更新書架',
           viewer:'檢視者連線失敗，請檢查服務帳戶憑證',verify:'無法確認登入狀態，請重新登入',
           config:'唯讀服務的設定尚未就緒',identity:'無法取得 Google 帳號資料，請重新連結',
           signing:'無法使用檢視者憑證，請檢查服務設定',redirect:'Google 要求轉址，已停止傳送認證資料',
@@ -97,7 +97,7 @@ export class Drive {
           list:'Drive 無法列出書檔，請稍後重試',metadata:'無法核對資料夾或書檔資訊，請稍後重試',
           response:'書檔回應異常，請稍後重試',unavailable:'唯讀服務暫時無法連線',
           size:'單本限 256 MB',client:'登入來源不符，請從吉米書房正式網站登入'})[error]
-        const hint=typeof msg==='string'?msg:'讀取「拾頁」失敗，請稍後重試'
+        const hint=typeof msg==='string'?msg:'讀取「吉米書房」失敗，請稍後重試'
         throw Object.assign(Error(hint+'（'+res.status+'）'),{status:res.status})
       }
       const message=({401:'請重新連結 Google Drive',403:'請檢查 Drive 授權、容量及 API 設定',

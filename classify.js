@@ -23,10 +23,52 @@ const rules = {
  '旅遊地理': '旅行|旅遊|旅游|遊記|地理|登山|健行|山徑|露營|自助遊|環島|travel|geography|hiking',
  '語言學習': '英文|英語|英语|日文|日語|日语|單字|多益|文法|語言學|語彙|外語|toeic|ielts|vocabulary|grammar'
 }
-export const categories = ['待分類',...Object.keys(rules)]
+// Specific topics in the main title take precedence over a publisher's broad
+// subject tags, metaphors in the subtitle and examples in the first pages.
+const topics=[
+  ['親子教育',/育兒|父母|兒童|親子|養育|教養|孩子|幼兒/],
+  ['文學小說',/散文集|小說|文集|隨筆|詩集|養成記|短篇集/],
+  ['閱讀寫作',/讀書法|閱讀法|速讀|寫作|劇本|讀[「『《]?書[」』》]?能|文案寫作|故事創作/],
+  ['行銷銷售',/\bseo\b|搜尋引擎優化|顧客|消費者|銷售|行銷|營銷|品牌定位|市場定位|用戶體驗|客戶體驗|峰值體驗|流量經營|廣告|podcast/i],
+  ['職場技能',/工作方法|時間管理|筆記法|知識管理|知識複利|簡報|職涯|求職|工作術|工作效率|專案管理|職場|商務溝通|升遷|職業生涯|學習法|學習術|這樣學|學霸|第一次工作/],
+  ['人際溝通',/表達力|說服力|好感度|談判|溝通|說話術|人際關係|社交技巧|演講/],
+  ['經濟趨勢',/赤字|貨幣政策|央行|通膨|通貨膨脹|貿易戰|總體經濟|經濟學|產業趨勢|全球經濟/],
+  ['思考決策',/系統思考|思考法|思考術|思考力|思考習慣|全局性思考|邏輯思考|批判思考|直覺思維|模型思維|認知偏誤|行為經濟|科學腦|決策|判斷力|選擇架構|賽局理論/],
+  ['商業管理',/網路創業|創業模式|創業指南|創辦人|創新策略/],
+  ['投資理財',/投資理財|財富自由|財務自由|自主富有|資產配置|被動收入|股票|基金|債券|理財|財報|股市|存股|財富|致富|退休金|金錢|賺錢|\betf\b/i],
+  ['商業管理',/商學院|商業|商管|創業|創新管理|經營|企業|組織文化|企業文化|領導|人才管理|企業家|人力資源|用人|徵才|招募|團隊管理|轉型力|管理學|開公司/],
+  ['科技程式',/晶片|半導體|航太|火箭|太空科技|量子電腦|工程師|數位科技|人工智慧|機器學習|\bai\b|spacex|程式設計|python|javascript/i],
+  ['生活健康',/醫療|醫學|生理|失眠|睡眠|飲食|營養|瘦身|減重|激瘦|保健|人體|身體|疾病/],
+  ['人文歷史',/人類學|世界史|歷史|文明史|維新|王朝|帝國史/],
+  ['人物傳記',/傳記|回憶錄|自傳|人物誌|女王傳|名人傳/],
+  ['社會議題',/社會學|社會問題|社會運動|暴力|性別|種族歧視|公共政策/],
+  ['哲學宗教',/佛學|佛法|修行|宗教|倫理學|哲學|道德思辨/],
+  ['心理成長',/心理|情緒|焦慮|壓力|好運|麻木|覺察|習慣|專注力|心態|自律|自信|轉念|犯錯|勇氣|正念|人格|成長|自我|天才|成功/]
+]
+const topicMatch=value=>{
+  for(const [category,pattern] of topics){
+    const hit=value.match(pattern)
+    if(hit)return {category,reason:hit[0],score:15}
+  }
+}
+function titleTopic(title){
+  const [main,...rest]=title.normalize('NFKC').split(/[:｜|]/)
+  return topicMatch(main)||topicMatch(rest.join(' '))
+}
+const weights={
+  '行銷銷售':'市場營銷|客戶服務|電子商務|銷售|推銷|廣告|傳播媒體',
+  '思考決策':'思考方法|行為經濟|邏輯推理|判斷力|認知科學|決策|思考技巧|解決問題',
+  '閱讀寫作':'閱讀指導|閱讀方法|寫作法|寫作技巧|讀書法|劇本創作',
+  '職場技能':'生涯規劃|職涯發展|工作效率|知識管理|學習方法|學習技巧',
+  '人際溝通':'溝通技巧|演說|說話技巧|溝通藝術|人際關係',
+  '經濟趨勢':'總體經濟|宏觀經濟|經濟政策|貨幣政策|國際貿易'
+}
+export const categories=['待分類',...Object.keys(weights),...Object.keys(rules)]
 export function classify({title='',subject='',description='',filename='',excerpt='',toc=''}) {
-  const sources = [[subject,9],[title+' '+filename,6],[toc,3],[description,2],[excerpt,1]]
-  const scores = Object.entries(rules).map(([category,words])=>{
+  const topic=titleTopic(title)
+  if(topic)return topic
+  const sources = [[title,10],[subject,7],[filename,4],[toc,3],[description,2],[excerpt,1]]
+  const scores = Object.entries({...weights,...rules}).map(([category,words])=>{
     let score=0, reason=''
     const re = new RegExp(words,'gi')
     for(const [value,weight] of sources) {
@@ -36,5 +78,32 @@ export function classify({title='',subject='',description='',filename='',excerpt
     }
     return {category,score,reason}
   }).sort((a,b)=>b.score-a.score)
-  return scores[0].score>=3 && scores[0].score>scores[1].score ? scores[0] : {category:'待分類',reason:''}
+  return scores[0].score>=4 && scores[0].score>scores[1].score ? scores[0] : {category:'待分類',reason:''}
+}
+
+export function suggest(book){
+  if(book.reason==='手動指定')return book
+  const topic=titleTopic(book.title)
+  if(topic)return topic
+  if(book.category!=='待分類')return book
+  const candidate=classify(book)
+  return candidate.category==='待分類'?book:candidate
+}
+
+// Validate the entire review before writing any rows, including stale previews.
+export function reviewChanges(items,lookup){
+  const fail=(message,status=400)=>{throw Object.assign(Error(message),{status})}
+  if(!Array.isArray(items)||!items.length||items.length>10000)fail('請選擇要調整的分類')
+  const seen=new Set()
+  return items.map(item=>{
+    const {id,from,category}=item||{}
+    if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id)||seen.has(id)||!categories.includes(category))
+      fail('分類格式有誤')
+    seen.add(id)
+    const book=lookup(id)
+    if(!book||book.category!==from||book.reason==='手動指定')fail('書目已變更，請更新書架再試',409)
+    const recommended=suggest(book)
+    const reason=category===recommended.category?recommended.reason:'手動指定'
+    return {id,category,reason,series:book.series,volume:book.volume}
+  })
 }

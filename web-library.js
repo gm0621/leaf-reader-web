@@ -1,6 +1,6 @@
 import { $,toast,el,button } from './common.js'
 import { Drive,loadGoogle,validID } from './drive.js'
-import { categories } from './classify.js'
+import { categories,reviewChanges } from './classify.js'
 import { digest } from './import.js'
 import { collections,editCollections } from './collections.js'
 
@@ -165,10 +165,16 @@ export class Shelf{
       await this.sync()
       return {next:null,collections:this.collections(),books:[...this.records.keys()].filter(k=>k.startsWith('book/')).map(k=>this.book(k.slice(5))).filter(Boolean)}
     }
+    if(url==='/api/reclassify'&&method==='PUT'){
+      await this.sync()
+      const updates=reviewChanges(JSON.parse(opts.body),id=>this.book(id))
+      await this.commit(updates.map(({id,...data})=>['category/'+this.generation(id),data]))
+      return updates
+    }
     if(url==='/api/collections'&&method==='PUT'){
       await this.sync()
       const changes=editCollections(this.collections(),JSON.parse(opts.body),this.generation)
-      await this.commit(changes)
+      if(changes.length)await this.commit(changes)
       return this.collections()
     }
     if(!match)throw Error('不支援的書庫動作')

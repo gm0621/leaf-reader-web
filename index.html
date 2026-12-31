@@ -26,6 +26,7 @@
 <symbol id="landscape" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4"/><path d="m3 17 5-6 4 4 4-5 6 7"/><circle cx="13" cy="8" r="1"/></symbol>
 <symbol id="add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="uploadIcon" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M3 14v6h18v-6"/></symbol>
+<symbol id="multi" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7 12 3 3 7-7"/></symbol>
 <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
 <symbol id="listAdd" viewBox="0 0 24 24"><path d="M3 5h17M3 11h9M3 17h7M18 12v9M13.5 16.5h9"/></symbol>
 <symbol id="sync" viewBox="0 0 24 24"><path d="M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-3-3m0 6v-6h6"/></symbol>
@@ -40,7 +41,7 @@
 </svg>
 <header class="nav wrap">
   <div class="brand"><img src="./icon-180.png" width="48" height="48" alt=""><div>吉米書房<small>GIMMY BOOKS</small></div>
-    <button id="version" title="檢查吉米書房更新"><b>v0.6.1</b><span>檢查更新</span></button>
+    <button id="version" title="檢查吉米書房更新"><b>v0.7.0</b><span>檢查更新</span></button>
   </div>
   <div class="navActions">
     <button id="refresh" title="更新書架" aria-label="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
@@ -64,7 +65,7 @@
     <h2>選擇書庫</h2>
     <p>登入同一個帳號，書架、進度和畫線筆記就能跟著你換裝置。</p>
     <button id="drive" class="primary"><svg><use href="#cloudIcon"/></svg>連結 Google Drive</button>
-    <p id="googleHint">更新書架時，專用服務會驗證你的帳號，唯讀掃描「拾頁」資料夾。封面、分類和筆記另存於你的 Drive。</p>
+    <p id="googleHint">更新書架時，專用服務會驗證你的帳號，唯讀掃描「吉米書房」資料夾。封面、分類和筆記另存於你的 Drive。</p>
     <button id="device"><svg><use href="#bookIcon"/></svg>在這台裝置閱讀</button>
     <p>只存於此瀏覽器，清除網站資料會移除本機書庫。請保留原始書檔。</p>
     <details id="setup" hidden><summary>設定 Google 登入</summary>
@@ -95,7 +96,7 @@
       </div>
     </div>
     <div id="sourceLine" hidden>
-      <span><svg><use href="#cloudIcon"/></svg>Google Drive<i>/</i><strong>拾頁</strong><small>唯讀</small></span>
+      <span><svg><use href="#cloudIcon"/></svg>Google Drive<i>/</i><strong>吉米書房</strong><small>唯讀</small></span>
       <span id="scanStatus" role="status">按「更新書架」掃描新書</span>
     </div>
     <div id="importing" hidden role="status"><span></span><progress></progress></div>
@@ -108,11 +109,13 @@
       <div class="listNav">
         <select id="lists" aria-label="書籍清單"></select>
         <button id="editList" hidden aria-label="管理清單" title="管理清單"><svg><use href="#pen"/></svg></button>
+        <button id="selectBooks" aria-pressed="false" hidden><svg><use href="#multi"/></svg>多選</button>
         <button id="newList"><svg><use href="#add"/></svg>新增清單</button>
       </div>
     </nav>
     <div class="sectionHead">
       <h2 id="shelfTitle">試讀書架</h2><span id="count"></span>
+      <button id="organize" hidden><svg><use href="#pen"/></svg>整理分類</button>
       <div id="tools" hidden>
         <label class="search"><svg><use href="#glass"/></svg><input type="search" autocomplete="off" aria-label="搜尋書名或作者" id="query" placeholder="搜尋書名或作者"></label>
         <select id="series" aria-label="篩選套書" hidden><option value="">全部套書</option></select>
@@ -131,6 +134,18 @@
       <button data-sample="echo"><span class="cover echo"><b>山的回聲</b></span><span><small>MOBI</small><strong>山的回聲</strong><span>雨停以後，山裡的聲音。</span><em>加入並試讀 <svg><use href="#right"/></svg></em></span></button>
     </div>
     <div id="cards"></div>
+    <div id="batch" role="group" aria-label="批次選書" hidden>
+      <div class="batchSummary">
+        <label><input type="checkbox" id="selectAll"><span id="allLabel"></span></label>
+        <strong id="selectedCount" aria-live="polite"></strong>
+        <button id="clearSelection">清空</button>
+        <button id="cancelBatch">取消</button>
+      </div>
+      <div class="batchActions">
+        <button id="batchShelf" class="primary"><svg><use href="#add"/></svg>加入我的書架</button>
+        <button id="batchLists"><svg><use href="#listAdd"/></svg>加入清單</button>
+      </div>
+    </div>
     <div id="empty" hidden></div>
     <button class="more" id="more" hidden>顯示更多</button>
     <footer><span id="storage">正在連線</span><button id="try" hidden>查看試讀書</button><button id="logout" hidden>登出</button></footer>

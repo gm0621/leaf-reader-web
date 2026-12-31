@@ -20,23 +20,35 @@ export function editCollections(lists,item,generation){
   const {op,id,book}=item||{}
   const list=lists.find(l=>l.id===id)
   const changes=[]
-  function include(key,value){
-    if(typeof book!=='string'||!/^[a-f0-9]{64}$/.test(book)||!generation(book))invalid('書籍已移除，請更新書架')
+  function include(key,value,book){
+    const gen=typeof book==='string'&&/^[a-f0-9]{64}$/.test(book)&&generation(book)
+    if(!gen)invalid('書籍已移除，請更新書架')
     if(typeof value!=='boolean')invalid('請確認書籍清單')
-    changes.push(['member/'+key+'/'+book,value?generation(book):null])
+    changes.push(['member/'+key+'/'+book,value?gen:null])
   }
-  if(op==='set'){
-    if(!list)invalid('找不到清單，請更新書架')
-    include(id,item.included)
-  }else if(op==='create'||op==='rename'){
+  function saveName(){
     const name=typeof item.name==='string'?item.name.trim():''
     if(!name||name.length>40)invalid('清單名稱請輸入 1 到 40 個字')
     if(op==='rename'&&(!list||id==='shelf'))invalid('找不到可修改的清單')
-    if(nameKey(name)==='全部書庫'||lists.some(l=>(op==='create'||l.id!==id)&&nameKey(l.name)===nameKey(name)))
+    if(nameKey(name)==='全部書庫'||lists.some(l=>(op!=='rename'||l.id!==id)&&nameKey(l.name)===nameKey(name)))
       invalid('這個名稱已經用過了，請換個名稱')
-    const key=op==='create'?crypto.randomUUID():id
+    const key=op==='rename'?id:crypto.randomUUID()
     changes.push(['list/'+key,name])
-    if(op==='create'&&book!==undefined)include(key,true)
+    return key
+  }
+  if(op==='batch'){
+    const {books}=item
+    if(!Array.isArray(books)||!books.length||books.length>10000)invalid('請選擇 1 至 10000 本書')
+    if(!list&&id!==undefined)invalid('找不到清單，請更新書架')
+    const key=list?list.id:saveName()
+    const existing=new Set(list?.books)
+    for(const b of new Set(books))if(!existing.has(b))include(key,true,b)
+  }else if(op==='set'){
+    if(!list)invalid('找不到清單，請更新書架')
+    include(id,item.included,book)
+  }else if(op==='create'||op==='rename'){
+    const key=saveName()
+    if(op==='create'&&book!==undefined)include(key,true,book)
   }else if(op==='delete'&&list&&id!=='shelf'){
     changes.push(['list/'+id,null])
     for(const b of list.books)changes.push(['member/'+id+'/'+b,null])
