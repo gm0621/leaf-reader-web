@@ -59,16 +59,17 @@ function writerID(){
 const token=row=>row?row[0]+':'+row[1]:0
 const newer=(a,b)=>!b||a[0]>b[0]||a[0]===b[0]&&a[1]>b[1]
 export class Shelf{
-  constructor(store){
+  constructor(store,initialFiles){
     this.store=store
+    this.initialFiles=initialFiles
     this.writer=store.local?'device':writerID()
     this.records=new Map()
     this.own=new Map()
     this.clock=0
     this.queue=Promise.resolve()
   }
-  async sync(){
-    const states=await this.store.states()
+  async sync(initialFiles){
+    const states=await this.store.states(initialFiles)
     // Drive listings can lag a successful write. Retain acknowledged rows and
     // tombstones in this session until a newer row replaces them.
     const next=new Map(this.records),own=new Map(this.own)
@@ -110,7 +111,7 @@ export class Shelf{
       const entry=this.value('book/'+match[1])
       if(match[2]==='file'&&entry?.source)return this.original(entry.source,match[1])
       const file=entry?.[match[2]]
-      if(file)return this.store.read(file)
+      if(file)return match[2]==='cover'&&!this.store.local?this.store.cover(file):this.store.read(file)
     }
     const run=()=>this.run(url,match,opts)
     const locked=()=>navigator.locks?navigator.locks.request(lockName,run):run()
@@ -161,8 +162,11 @@ export class Shelf{
   }
   async run(url,match,opts){
     const method=opts.method||'GET'
+    // The login listing is only for the first shelf render, never a write.
+    const initialFiles=this.initialFiles
+    this.initialFiles=undefined
     if(url.startsWith('/api/books?')){
-      await this.sync()
+      await this.sync(initialFiles)
       return {next:null,collections:this.collections(),books:[...this.records.keys()].filter(k=>k.startsWith('book/')).map(k=>this.book(k.slice(5))).filter(Boolean)}
     }
     if(url==='/api/reclassify'&&method==='PUT'){
@@ -185,7 +189,7 @@ export class Shelf{
     if(!book)throw failure(404,'書籍已移除，請更新書架')
     const {gen,file,cover,source}=this.value('book/'+id)
     if(method==='GET'){
-      if(!action)return book
+      if(!action)return opts.withMarks?{book,marks:this.notes(gen)}:book
       if(action==='marks')return this.notes(gen)
       if(action==='file'&&source)return this.original(source,id)
       if(action==='file'||action==='cover')return this.store.read(action==='file'?file:cover)
@@ -274,8 +278,8 @@ export async function setup(refresh){
     display('')
     try{
       if(store.local){await store.open();sessionStorage.setItem(prefix+'local','yes')}
-      else await store.login()
-      shelf=new Shelf(store)
+      const files=store.local?undefined:await store.login()
+      shelf=new Shelf(store,files)
       document.body.classList.toggle('deviceLibrary',!!store.local)
       await refresh()
     }catch(e){display(e.message)}

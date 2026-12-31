@@ -52,18 +52,29 @@ export class Drive {
   #token
   #pending
   #cache=new Map()
+  #covers=new Map()
   constructor(clientId,renewDialog) {
     this.clientId=clientId
     this.renewDialog=renewDialog
   }
   async login(renew=false){
     const token=await authorize(this.clientId,renew)
-    const user=await identity(token)
-    if(this.user && user.permissionId!==this.user.permissionId)
-      throw Error('請使用原本的 Google 帳號，以免把資料寫入其他書庫')
-    this.user=user
-    this.label=user.emailAddress||user.displayName||'私人帳號'
-    this.#token=token
+    // On a fresh connection only, discover index IDs while checking identity.
+    // No file contents are fetched until both checks have succeeded.
+    const first=!this.user&&!renew
+    if(first)this.#token=token
+    try{
+      const [user,files]=await Promise.all([identity(token),first?this.list('index3',false):undefined])
+      if(this.user && user.permissionId!==this.user.permissionId)
+        throw Error('請使用原本的 Google 帳號，以免把資料寫入其他書庫')
+      this.user=user
+      this.label=user.emailAddress||user.displayName||'私人帳號'
+      this.#token=token
+      return files
+    }catch(e){
+      if(first)this.#token=undefined
+      throw e
+    }
   }
   async request(url,options={},retry=true){
     const u=new URL(url)
@@ -106,15 +117,16 @@ export class Drive {
     }
     return res
   }
-  async list(kind){
+  async list(kind,retry=true){
     const files=[]
     let pageToken
     do {
       const q="trashed = false and appProperties has { key='leafKind' and value='"+kind+"' }"
       const r=await this.request(root+'/files?'+query({q,spaces:'drive',pageSize:100,
-        fields:'nextPageToken,files(id,version,appProperties,parents,ownedByMe,shared)',...(pageToken?{pageToken}:{})}))
+        fields:'nextPageToken,incompleteSearch,files(id,version,appProperties,parents,ownedByMe,shared)',...(pageToken?{pageToken}:{})}),{},retry)
       const page=await r.json()
-      for(const f of page.files||[]){
+      if(page.incompleteSearch||!Array.isArray(page.files))throw Error('雲端書庫清單不完整，請稍後重試')
+      for(const f of page.files){
         if(!f.ownedByMe||f.shared)throw Error('書庫包含共用的 Drive 項目。請先確認私人存取權。')
         files.push(f)
       }
@@ -129,7 +141,7 @@ export class Drive {
     else {
       const res=await this.request(root+'/files?fields=id',{method:'POST',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({name:'拾頁・私人書庫',mimeType:'application/vnd.google-apps.folder',
+        body:JSON.stringify({name:'吉米書房・私人書庫',mimeType:'application/vnd.google-apps.folder',
           appProperties:{leafKind:'folder3'}})})
       this.folder=(await res.json()).id
     }
@@ -163,6 +175,19 @@ export class Drive {
   async read(id){
     return (await this.request(root+'/files/'+fileID(id)+'?alt=media')).blob()
   }
+  // Cover IDs are immutable. Keep a small LRU of thumbnails only for this login.
+  cover(id){
+    let pending=this.#covers.get(id)
+    if(pending)this.#covers.delete(id)
+    else{
+      pending=this.read(id)
+      const drop=()=>{if(this.#covers.get(id)===pending)this.#covers.delete(id)}
+      pending.then(blob=>{if(!blob.size||blob.size>150000)drop()},drop)
+    }
+    this.#covers.set(id,pending)
+    if(this.#covers.size>64)this.#covers.delete(this.#covers.keys().next().value)
+    return pending
+  }
   async scanFiles(){
     const {files}=await (await this.request(scanner+'/books')).json()
     if(!Array.isArray(files))throw Error('無法取得書檔清單')
@@ -178,21 +203,25 @@ export class Drive {
     return (await this.upload(safe,name,'asset3')).id
   }
   async trash(id) {
+    this.#covers.delete(id)
     await this.request(root+'/files/'+fileID(id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{"trashed":true}'})
   }
-  async states(){
-    const files=await this.list('index3')
-    const rows=[]
-    for(const f of files){
+  async states(initialFiles){
+    const files=initialFiles??await this.list('index3')
+    // Limit simultaneous reads on phones. Preserve listing order and publish
+    // the cache only after the entire snapshot has passed validation.
+    const next=new Map(),rows=[]
+    const load=async f=>{
       const cache=this.#cache.get(f.id)
-      if(!cache||cache.version!==f.version){
-        const state=JSON.parse(await (await this.read(f.id)).text())
-        if(state.format!==3||state.writer!==f.appProperties.writer||!Array.isArray(state.entries))
-          throw Error('雲端書庫索引格式不符，已停止寫入')
-        this.#cache.set(f.id,{version:f.version,state})
-      }
-      rows.push({id:f.id,...this.#cache.get(f.id).state})
+      const state=cache&&f.version&&cache.version===f.version?cache.state:
+        JSON.parse(await (await this.read(f.id)).text())
+      if(state.format!==3||state.writer!==f.appProperties.writer||!Array.isArray(state.entries))
+        throw Error('雲端書庫索引格式不符，已停止寫入')
+      next.set(f.id,{version:f.version,state})
+      return {id:f.id,...state}
     }
+    for(let i=0;i<files.length;i+=4)rows.push(...await Promise.all(files.slice(i,i+4).map(load)))
+    this.#cache=next
     return rows
   }
   async save(entries,writer,id){

@@ -1,6 +1,19 @@
-import { $, el, button, dialog, closeDialog, toast, safe, api, path, put, flatten, openPDF, percent } from './common.js'
-import { Marks } from './marks.js'
-import './foliate/view.js'
+import { $, el, button, dialog, closeDialog, toast, safe, api, path, put, flatten, openPDF, percent, web } from './common.js'
+
+async function readingState(url){
+  if(web)return api(url,{withMarks:true})
+  const [book,marks]=await Promise.all([api(url),api(url+'/marks')])
+  return {book,marks}
+}
+
+// Load the selected renderer alongside the book instead of blocking the shelf.
+function prepareReader(format){
+  if(format==='pdf')return import('./pdf/pdf.min.mjs')
+  const decoder=format==='mobi'?
+    [import('./foliate/mobi.js'),import('./foliate/vendor/fflate.js')]:
+    [import('./foliate/epub.js'),import('./foliate/vendor/zip.js')]
+  return Promise.all([import('./foliate/view.js'),import('./foliate/paginator.js'),...decoder])
+}
 
 let current
 export const active=()=>!!current
@@ -13,8 +26,9 @@ export async function read(book,refresh) {
   const r=new Reader(book,refresh)
   current=r
   try {
-    const [fresh,marks,blob]=await Promise.all([
-      api(path(book)),api(path(book)+'/marks'),api(path(book)+'/file',{blob:true})
+    const [{book:fresh,marks},blob,{Marks}]=await Promise.all([
+      readingState(path(book)),api(path(book)+'/file',{blob:true}),
+      import('./marks.js'),prepareReader(book.format)
     ])
     if (current!==r) return
     r.book=fresh

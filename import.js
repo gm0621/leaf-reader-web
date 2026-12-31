@@ -1,6 +1,5 @@
 import { api, path, openPDF, flatten, el, web } from './common.js'
 import { classify } from './classify.js'
-import { makeBook } from './foliate/view.js'
 
 function text(field) {
   if (!field) return ''
@@ -38,6 +37,7 @@ async function pdfMeta(file) {
   } finally { await doc.loadingTask.destroy() }
 }
 async function ebookMeta(file) {
+  const {makeBook}=await import('./foliate/view.js')
   const doc=await makeBook(file)
   try {
     if (!doc.sections?.length) throw Error('無法取得章節')
