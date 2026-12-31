@@ -1,4 +1,5 @@
 import { $,toast,el,button } from './common.js'
+import { journal,activityChange } from './journal.js'
 import { Drive,loadGoogle,validID } from './drive.js'
 import { categories,reviewChanges } from './classify.js'
 import { digest } from './import.js'
@@ -199,6 +200,11 @@ export class Shelf{
     return {book:this.book(id),duplicate:false}
   }
   generation=id=>this.value('book/'+id)?.gen
+  journal(books){
+    const ids=new Map(books.map(b=>[this.generation(b.id),b.id]))
+    const keys=new Set([...this.records.keys(),...(this.cache?.pending.keys()||[])])
+    return journal(Array.from(keys,k=>[k,this.value(k)]),ids)
+  }
   async catalog({items,onProgress}){
     if(this.store.local||this.store.offline)throw Error('請連結 Google Drive 匯入書目')
     // Verify the signed-in account can actually read this app's source.
@@ -246,6 +252,18 @@ export class Shelf{
     this.initialFiles=undefined
     if(url==='/api/reconnect')return this.sync()
     if(url==='/api/catalog'&&method==='PUT')return this.catalog(opts)
+    if(url==='/api/activity'&&method==='PUT'){
+      const item=JSON.parse(opts.body)
+      await this.sync()
+      const change=activityChange(item,this.generation(item.book))
+      if(item.kind==='time')await this.saveReading([change],item.book)
+      else{
+        if(this.disconnected)throw Error('請連線後再調整年度目標或讀完狀態')
+        await this.commit([change])
+        if(this.cache)await this.cache.snapshot(this).catch(()=>toast('離線紀錄更新失敗'))
+      }
+      return {ok:true}
+    }
     if(this.cache&&method!=='GET'&&!['marks','progress'].includes(match?.[2])&&
         (this.store.offline||!navigator.onLine))throw Error('請連線後再調整書架')
     if(url.startsWith('/api/books?')){
@@ -254,9 +272,9 @@ export class Shelf{
       const books=[...this.records.keys()].filter(k=>k.startsWith('book/')).map(k=>this.book(k.slice(5))).filter(Boolean)
       if(this.disconnected){
         const saved=books.filter(b=>this.cache.ready.has(b.id))
-        return {next:null,offline:true,collections:[{id:'shelf',name:'我的書架',books:saved.map(b=>b.id)}],books:saved}
+        return {next:null,offline:true,collections:[{id:'shelf',name:'我的書架',books:saved.map(b=>b.id)}],books:saved,journal:this.journal(saved)}
       }
-      return {next:null,collections:this.collections(),books}
+      return {next:null,collections:this.collections(),books,journal:this.journal(books)}
     }
     if(url==='/api/reclassify'&&method==='PUT'){
       await this.sync()
@@ -289,7 +307,8 @@ export class Shelf{
     }
     if(!action&&method==='DELETE'){
       await this.commit([['book/'+id,null],...Array.from(this.records.keys()).filter(k=>
-        k==='progress/'+gen || k==='category/'+gen || k.startsWith('mark/'+gen+'/') || k.startsWith('member/')&&k.endsWith('/'+id)).map(k=>[k,null])])
+        k==='progress/'+gen || k==='category/'+gen || k==='finish/'+gen || k.startsWith('time/'+gen+'/') ||
+        k.startsWith('mark/'+gen+'/') || k.startsWith('member/')&&k.endsWith('/'+id)).map(k=>[k,null])])
       try{for(const f of [source?null:file,cover].filter(Boolean))await this.store.trash(f)}
       catch{toast('書架已移除，請檢查 Drive 中是否仍有檔案')}
       return {ok:true}

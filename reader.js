@@ -1,5 +1,7 @@
 import { $, el, button, dialog, closeDialog, toast, safe, api, path, put, flatten, openPDF, percent, web } from './common.js'
 
+import { ReadingClock } from './journal.js'
+
 async function readingState(url){
   if(web)return api(url,{withMarks:true})
   const [book,marks]=await Promise.all([api(url),api(url+'/marks')])
@@ -29,9 +31,10 @@ const status=text=>{
   $('saved').textContent=text
 }
 
-export async function read(book,refresh) {
+export async function read(book,refresh,{clip,edit,finish}={}) {
   if(current) return
   const r=new Reader(book,refresh)
+  r.finish=finish
   current=r
   try {
     const [{book:fresh,marks},blob,{Marks}]=await Promise.all([
@@ -40,19 +43,24 @@ export async function read(book,refresh) {
     ])
     if (current!==r) return
     r.book=fresh
+    const mark=clip&&marks.find(m=>m.id===clip)
+    const anchor=mark?.anchor
+    if(clip&&!anchor)toast('這則摘錄已變更，已開啟上次閱讀位置')
     r.marks=new Marks(r,marks)
     const file=new File([blob],'book.'+fresh.format)
     if (r.pdf) {
       const {doc,pdf}=await openPDF(file)
       if (current!==r) { await doc.loadingTask.destroy();return }
       r.doc=doc;r.lib=pdf;r.marks.watch(document)
-      await r.drawPDF(fresh.position?.page||1)
-    } else await r.openText(file)
+      await r.drawPDF(anchor?.page||fresh.position?.page||1)
+    } else await r.openText(file,anchor?.cfi)
     if (current!==r) return
     r.ready=true
+    r.track()
     r.controls(true)
     status('已同步')
-    if (!fresh.position && r.position) r.queue()
+    if (!anchor && !fresh.position && r.position) r.queue()
+    if(mark&&edit)r.marks.edit(mark)
   } catch (e) {
     if(current!==r) return
     console.warn('Reader',e.message)
@@ -110,7 +118,28 @@ class Reader {
       $('prev').disabled=this.page===1
     }
   }
-  async openText(file) {
+  track(){
+    this.clock=new ReadingClock(item=>put('/api/activity',{...item,book:this.book.id},true))
+    const resume=()=>{if(!document.hidden)this.clock.tick(Date.now(),true)}
+    const write=()=>this.clock.checkpoint().catch(()=>toast('閱讀時間尚未儲存，稍後重試'))
+    const pause=()=>{this.clock.pause(Date.now());write()}
+    const options={signal:this.events.signal}
+    document.addEventListener('visibilitychange',()=>document.hidden?pause():resume(),options)
+    window.addEventListener('pagehide',pause,options)
+    window.addEventListener('pageshow',resume,options)
+    this.watchInput(document)
+    resume()
+    this.interval=setInterval(()=>{
+      if(this.clock.last!=null){this.clock.tick(Date.now());write()}
+    },120000)
+  }
+  events=new AbortController()
+  watchInput(doc){
+    const resume=()=>{if(this.clock&&!document.hidden)this.clock.tick(Date.now(),true)}
+    for(const type of ['pointerdown','keydown','wheel','touchstart'])
+      doc.addEventListener(type,resume,{passive:true,signal:this.events.signal})
+  }
+  async openText(file,location) {
     status('解析書籍…')
     const view=this.view=el('foliate-view')
     stage.append(view)
@@ -124,6 +153,7 @@ class Reader {
     view.addEventListener('external-link',e=>e.preventDefault())
     view.addEventListener('load',e=>{
       e.detail.doc.addEventListener('keydown',key)
+      this.watchInput(e.detail.doc)
       if(!this.ready && current===this)status('排版中…')
     })
     view.addEventListener('relocate',({detail:d})=>{
@@ -148,7 +178,7 @@ class Reader {
     view.renderer.setAttribute('max-column-count','1')
     view.renderer.setAttribute('max-inline-size','760px')
     this.style()
-    let lastLocation=this.book.position?.cfi
+    let lastLocation=location||this.book.position?.cfi
     // A fixed-layout spine may reuse the same resource on several pages.
     if (view.isFixedLayout && lastLocation) {
       const index=view.book.sections.findIndex(section=>section.cfi===lastLocation)
@@ -271,6 +301,7 @@ class Reader {
   }
   async close(force=false) {
     clearTimeout(this.timer)
+    this.clock?.pause(Date.now())
     if(!force && this.ready) {
       await this.flush()
       if(this.conflict) return
@@ -281,7 +312,12 @@ class Reader {
         return
       }
     }
+    if(current!==this)return
     this.ready=false
+    clearInterval(this.interval)
+    this.events.abort()
+    const saved=this.clock?.checkpoint().catch(()=>toast('這次閱讀時間未能儲存'))
+    if(!navigator.onLine)await saved
     current=null
     this.marks?.destroy()
     this.view?.close()
@@ -290,6 +326,7 @@ class Reader {
     stage.replaceChildren()
     $('reader').hidden=true
     document.body.classList.remove('reading')
+    await saved
     await this.refresh()
   }
 }

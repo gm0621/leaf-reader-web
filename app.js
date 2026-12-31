@@ -3,6 +3,8 @@ import { categories,suggest } from './classify.js'
 import { importBook } from './import.js'
 import { read, active } from './reader.js'
 import { setupUpdates } from './update.js'
+import { drawRooms,finishButton } from './rooms.js'
+import { journal } from './journal.js'
 
 let books=[], preview, category='', limit=48, busy=false, loading=false, cloud=false
 const samples={
@@ -10,7 +12,8 @@ const samples={
   tide:{file:'tide.pdf',title:'潮汐手帖',subject:'自然'},
   echo:{file:'echo.mobi',title:'山的回聲',subject:'登山'}
 }
-const startRead=b=>read(b,refresh)
+let room='home',data=journal([],new Map())
+const startRead=(b,clip,edit=false)=>read(b,refresh,{clip,edit,finish:()=>finishButton(b,data)})
 const scenes=[
   {id:'whale',name:'雲海鯨書房',line:'坐上飛鯨，去雲上讀一章。'},
   {id:'train',name:'深夜書店列車',line:'下一站，是故事還沒讀完的地方。'},
@@ -171,12 +174,22 @@ $('batchLists').onclick=()=>{
   const create=button('新增清單',()=>listForm(null,null,true),'primary')
   dialog('將 '+picked.size+' 本書加入清單',el('p','選擇一份清單，已在清單中的書會自動略過。'),options,create)
 }
-function switchView(id){
+function toRoom(name){
+  resetBatch()
+  room=name
+  render()
+  window.scrollTo(0,0)
+}
+$('goHome').onclick=()=>toRoom('home')
+$('goClips').onclick=()=>toRoom('clips')
+$('goMe').onclick=()=>toRoom('me')
+function switchView(id,sort='active'){
   resetBatch()
   view=id
+  $('sort').value=sort
   $('query').value=$('format').value=$('series').value=category=''
   limit=48
-  render()
+  toRoom('catalog')
 }
 $('allBooks').onclick=()=>switchView('all')
 $('myShelf').onclick=()=>switchView('shelf')
@@ -190,7 +203,7 @@ function destinations(){
   const current=groups.find(l=>l.id===view)
   if(!current)view='all'
   for(const [id,name,n] of [['myShelf','shelf',shelf.books.length],['allBooks','all',books.length]]){
-    $(id).setAttribute('aria-pressed',String(view===name))
+    $(id).setAttribute('aria-pressed',String(room==='catalog'&&view===name))
     $(id).querySelector('small').textContent=n
   }
   const placeholder=new Option(lists.length?'書籍清單  ·  '+lists.length:'書籍清單','',false,!current||view==='shelf')
@@ -319,7 +332,7 @@ function card(book,onShelf) {
     info.append(series)
   }
   const line=el('span',null,'detail')
-  line.append(el('small',book.format.toUpperCase()),el('span',book.position ? percent(book.position.fraction) : '未讀'))
+  line.append(el('small',book.format.toUpperCase()),el('span',data.finished[book.id]?'已讀完':book.position ? percent(book.position.fraction) : '未讀'))
   if(cloud&&onShelf){
     const badge=el('small','已下載','offlineBadge')
     badge.dataset.cachedBook=book.id
@@ -417,7 +430,7 @@ function manage(book) {
         await refresh()
       },'danger'))
   },'danger')
-  dialog(book.title,el('p',book.format.toUpperCase()+'　'+(book.author||'')),el('h3','書籍分類'),el('p',label),select,fields,save,remove)
+  dialog(book.title,el('p',book.format.toUpperCase()+'　'+(book.author||'')),el('h3','書籍分類'),el('p',label),select,fields,save,finishButton(book,data,render),remove)
 }
 function organize(){
   const eligible=books.filter(b=>b.reason!=='手動指定')
@@ -568,26 +581,52 @@ function browseCategories(found,sorted){
   blocks.querySelector('[aria-pressed=true]')?.closest('section')?.scrollIntoView({block:'nearest'})
 }
 $('resetFilters').onclick=()=>{
+  if($('sort').value==='reading')$('sort').value='active'
   $('query').value=$('format').value=$('series').value=category=''
   limit=48;render();$('browseCats').focus()
 }
 function render() {
   const current=destinations()
   const shelf=new Set(groups[0].books)
+  const last=b=>Math.max(b.touched||0,data.last[b.id]||0)
+  const ordered=[...books].sort((a,b)=>last(b)-last(a)||b.created-a.created)
+  const offline=document.body.classList.contains('offlineShelf')
+  if($('samples').parentElement!==$('catalog'))$('cards').before($('samples'))
+  obs.disconnect()
+  displayLayout()
+  drawRooms({room,view,offline,books:ordered,data,groups,shelf,icon,cover:bookCover,open:startRead,toRoom,showBooks:switchView,repaint:render})
+  $('try').hidden=!books.length||room!=='catalog'||!!current
+  if(room!=='catalog'){
+    $('cards').replaceChildren()
+    if(room!=='home')$('featured').replaceChildren()
+    $('batch').hidden=true
+    document.body.classList.remove('picking')
+    if(room==='home'){
+      feature(ordered.find(b=>b.position&&!data.finished[b.id])||ordered.find(b=>!data.finished[b.id])||ordered[0])
+      if(!books.length){
+        $('samples').hidden=false
+        $('homeFeed').append($('samples'))
+      }
+    }
+    releaseCovers()
+    return
+  }
+  $('featured').replaceChildren()
   const selectedBooks=current&&new Set(current.books)
-  const sorted=books.filter(b=>!current||selectedBooks.has(b.id)).sort((a,b)=>b.touched-a.touched||b.created-a.created)
+  const sorted=ordered.filter(b=>!current||selectedBooks.has(b.id))
   const recent=sorted[0]
   $('tools').hidden=!recent
   $('samples').hidden=!!recent||!!current
   $('try').hidden=!books.length||!!current
   $('shelfTitle').textContent=current?.name||(recent?'全部書庫':'試讀書架')
-  $('shelfTitle').hidden=!!recent&&(!current||view==='shelf')
+  $('shelfTitle').hidden=false
   const q=$('query').value.normalize('NFKC').toLowerCase().trim()
   const series=$('series'), selected=series.value
   const names=[...new Set(sorted.map(b=>b.series).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-TW'))
   series.hidden=!names.length
   series.replaceChildren(new Option('全部套書',''),...names.map(t=>new Option(t,t,false,t===selected)))
-  const found=sorted.filter(b=> (!series.value || b.series===series.value) &&
+  const reading=$('sort').value==='reading'
+  const found=sorted.filter(b=> (!reading||b.position) && (!series.value || b.series===series.value) &&
     (!$('format').value || b.format.toUpperCase()===$('format').value) &&
     [b.title,b.author,b.category,b.format,b.series,b.reason].join(' ').normalize('NFKC').toLowerCase().includes(q))
   if(category&&!sorted.some(matchesCategory))category=''
@@ -599,7 +638,7 @@ function render() {
   if ($('sort').value==='new') list.sort((a,b)=>b.created-a.created)
   if (series.value) list.sort((a,b)=>(a.volume||Infinity)-(b.volume||Infinity))
   setBatchUI(list)
-  $('filtered').hidden=!recent||!(category||q||series.value||$('format').value)
+  $('filtered').hidden=!recent||!(reading||category||q||series.value||$('format').value)
   $('count').textContent=(category?category+' · ':'')+'找到 '+list.length+' 本'
   $('empty').hidden=list.length>0||(!recent&&!current)
   if(!$('empty').hidden){
@@ -608,11 +647,11 @@ function render() {
       button('到全部書庫選書',()=>switchView('all'),'primary'))
   }
   $('more').hidden=list.length<=limit
-  obs.disconnect()
-  displayLayout()
-  feature(recent,current)
   $('cards').replaceChildren(...list.slice(0,limit).map(b=>card(b,shelf.has(b.id))))
   paintSelection()
+  releaseCovers()
+}
+function releaseCovers(){
   const visible=new Set([...document.querySelectorAll('.cover[data-url]')].map(e=>e.dataset.url))
   for(const [key,entry] of covers)if(!visible.has(key)){
     if(entry.url)URL.revokeObjectURL(entry.url)
@@ -627,12 +666,13 @@ async function refresh() {
   try {
     const state=await api('/api/session')
     preview=state.preview
-    let after='', all=[], collections
+    let after='', all=[], collections,nextJournal
     do {
       const batch=await api('/api/books?after='+after)
       if(!after){
         document.body.classList.toggle('offlineShelf',!!batch.offline)
-        if(batch.offline){view='shelf';resetBatch()}
+        if(batch.offline&&room!=='clips'&&room!=='me'){room='catalog';view='shelf';resetBatch()}
+        nextJournal=batch.journal
       }
       collections??=batch.collections
       all.push(...batch.books)
@@ -640,6 +680,7 @@ async function refresh() {
     } while (after)
     if (busy || active()) return
     if(collections)groups=collections
+    if(nextJournal)data=nextJournal
     books=all
     cloud=web&&state.mode==='Google Drive'
     document.body.classList.toggle('cloudShelf',cloud)
@@ -729,8 +770,10 @@ async function add(files,sample) {
   $('query').value=$('format').value=$('series').value=category=''
   $('sort').value='new'
   view='all'
+  room='catalog'
   limit=48
   render()
+  if(list.some(f=>f.restore))await refresh()
   if (sample && last) await startRead(last)
   else toast(`新增 ${added} 本，略過 ${duplicate} 本重複書籍`+(errors.length?'，失敗 '+errors.length+' 本':''))
 }
@@ -805,12 +848,14 @@ async function scanFolder(){
       finally{bar.value=i+1}
     }
     if(added){
+      room='catalog'
       view='all'
       $('query').value=$('format').value=$('series').value=category=''
       $('sort').value='new';limit=48
     }
     line.textContent=files.length?'已掃描 '+files.length+' 本　新增 '+added+' 本　略過 '+duplicate+' 本重複書籍'+
       (errors.length?'　失敗 '+errors.length+' 本':''):'「吉米書房」裡沒有 EPUB、PDF 或 MOBI'
+    if(room!=='catalog')toast(line.textContent)
   }catch(e){
     line.textContent='掃描未完成，請重試'
     errors.push(e.message)
@@ -832,6 +877,8 @@ $('refresh').onclick=safe(async()=>{
 })
 $('retry').onclick=refresh
 $('help').onclick=()=>dialog('使用吉米書房',...[
+  '首頁可繼續閱讀、瀏覽最近加入的書。「摘錄」可跨書搜尋畫線與筆記，按「回到原文」直接跳轉。',
+  '在「我的」設定年度目標，查看近七天閱讀時間。要記錄讀完的書，請開啟書籍分類或閱讀器的「重點與筆記」，按「標記讀完」。',
   '掃描或匯入的書會進入「全部書庫」。按書旁的「＋」加入我的書架，再按勾號即可移出。閱讀或加入清單都不會自動上架。',
   '在全部書庫按「多選」，點書籍或全選搜尋結果，再按「加入我的書架」或「加入清單」。切換搜尋或分類時保留勾選，切換書架則會取消。',
   '按「新增清單」自訂書單。點書旁的清單圖示可加入多份清單。選取清單後，按鉛筆可更名或刪除清單，不影響書庫和筆記。',

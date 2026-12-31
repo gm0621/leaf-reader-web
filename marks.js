@@ -141,6 +141,7 @@ export class Marks {
     },'primary')
     const actions=el('div',null,'actions')
     actions.append(add)
+    if(this.r.finish)actions.append(this.r.finish())
     if(this.items.length) actions.append(button('匯出 Markdown',()=>this.export()))
     const nodes=this.items.map(item=>{
       const group=el('section',null,'note')

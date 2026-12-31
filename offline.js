@@ -82,8 +82,8 @@ export class Offline {
     const saved=new Map(),gens=new Set([...selected.values()].map(b=>b.gen))
     for(const [key,row] of shelf.records){
       const [kind,id,book]=key.split('/')
-      if((kind==='book'&&selected.has(id))||(kind==='member'&&id==='shelf'&&selected.has(book))||
-         ((kind==='category'||isReading(key))&&gens.has(id)))saved.set(key,row)
+      if(kind==='goal'||(kind==='book'&&selected.has(id))||(kind==='member'&&id==='shelf'&&selected.has(book))||
+         ((kind==='category'||kind==='time'||kind==='finish'||isReading(key))&&gens.has(id)))saved.set(key,row)
     }
     await this.op('put','snapshot',saved)
     localStorage.setItem(last,this.id)
@@ -167,7 +167,10 @@ export class Offline {
       const remote=shelf.records.get(key),value=row[2]
       let dest=key
       if(!same(value,remote?.[2])){
-        if(token(remote)!==base){
+        if(key.startsWith('time/')){
+          // The same session may already have acknowledged a later checkpoint.
+          if(remote?.[2]?.ms>=value.ms){resolved.push([row,key,false]);continue}
+        }else if(token(remote)!==base){
           if(key.startsWith('progress/')){
             if(!await resolveProgress(value,remote?.[2])){resolved.push([row,key,false]);continue}
           }else{

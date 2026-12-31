@@ -18,6 +18,7 @@
 <link rel="apple-touch-icon" href="./icon-180.png">
 <link rel="icon" href="./icon-192.png">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./rooms.css">
 <link rel="modulepreload" href="./common.js">
 <link rel="modulepreload" href="./classify.js">
 <link rel="modulepreload" href="./import.js">
@@ -55,10 +56,16 @@
 <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.1"/></symbol>
 <symbol id="pen" viewBox="0 0 24 24"><path d="M13 4H4v17h16v-9M8 16l4-1 10-10-3-3L9 12Z"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="house" viewBox="0 0 24 24"><path d="M2 11 12 2l10 9M5 9v12h5v-7h4v7h5V9"/></symbol>
+<symbol id="quotes" viewBox="0 0 24 24"><path d="M10 5a7 7 0 0 0-7 7v6h7v-7H6.5A4 4 0 0 1 10 8ZM21 5a7 7 0 0 0-7 7v6h7v-7h-3.5A4 4 0 0 1 21 8Z"/></symbol>
+<symbol id="profile" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 0 1 16 0Z"/></symbol>
+<symbol id="spark" viewBox="0 0 24 24"><path d="m9 5 2.4 6.5L18 14l-6.6 2.5L9 23l-2.5-6.5L0 14l6.5-2.5ZM18 1v8m-4-4h8"/></symbol>
+<symbol id="dice" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path stroke-width="3" d="M8 8h.01M16 16h.01M16 8h.01M8 16h.01M12 12h.01"/></symbol>
+<symbol id="chart" viewBox="0 0 24 24"><path d="M4 20V9m8 11V3m8 17v-7" stroke-width="3"/></symbol>
 </svg>
 <header class="nav wrap">
   <div class="brand"><img src="./icon-180.png" width="48" height="48" alt=""><div>吉米書房<small>GIMMY BOOKS</small></div>
-    <button id="version" title="檢查吉米書房更新"><b>v0.9.1</b><span>檢查更新</span></button>
+    <button id="version" title="檢查吉米書房更新"><b>v1.0.0</b><span>檢查更新</span></button>
   </div>
   <div class="navActions">
     <button id="refresh" title="更新書架" aria-label="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
@@ -95,6 +102,20 @@
 </div>
   </section>
   <section id="library" hidden>
+    <div class="roomRail">
+      <nav id="roomNav" aria-label="書房導覽">
+        <button id="goHome"><svg><use href="#house"/></svg>首頁</button>
+        <button id="myShelf"><svg><use href="#markIcon"/></svg><span><span class="wideLabel">我的</span>書架</span><small>0</small></button>
+        <button id="allBooks"><svg><use href="#bookIcon"/></svg><span><span class="wideLabel">全部</span>書庫</span><small>0</small></button>
+        <button id="goClips"><svg><use href="#quotes"/></svg><span><span class="wideLabel">我的</span>摘錄</span><small></small></button>
+        <button id="goMe"><svg><use href="#profile"/></svg><span>我的<span class="wideLabel">閱讀</span></span></button>
+      </nav>
+      <button id="sideStats"></button>
+      <div id="sideLists"></div>
+    </div>
+    <div class="roomBody">
+    <div id="importing" hidden role="status"><span></span><progress></progress></div>
+    <div id="errors" role="alert" hidden></div>
     <div class="hero" id="hero">
       <div class="panorama" aria-hidden="true"></div>
       <div class="scenery" id="scenery" role="group" aria-label="書房場景">
@@ -113,6 +134,13 @@
         </div>
       </div>
     </div>
+    <div id="homeFeed" hidden></div>
+    <section id="clipRoom" hidden aria-labelledby="clipTitle">
+      <div class="roomHeading"><h1 id="clipTitle">我的摘錄</h1><span id="clipTotal" role="status"></span></div>
+      <label class="search"><svg><use href="#glass"/></svg><input type="search" id="clipQuery" aria-label="搜尋摘錄" placeholder="搜尋畫線、筆記、書名或作者"></label>
+      <div id="clipFeed"></div>
+    </section>
+    <section id="meRoom" hidden aria-label="我的閱讀"></section>
     <div class="syncLine">
     <div id="sourceLine" hidden>
       <span><svg><use href="#cloudIcon"/></svg>Google Drive<i>/</i><strong>吉米書房</strong><small>唯讀</small></span>
@@ -120,13 +148,9 @@
     </div>
     <div id="offlineBar" hidden><span id="offlineStatus" role="status">尚未開啟離線閱讀</span><button id="offlineAction">離線設定</button></div>
     </div>
-    <div id="importing" hidden role="status"><span></span><progress></progress></div>
-    <div id="errors" role="alert" hidden></div>
+    <section id="catalog">
     <nav class="collections" aria-label="書庫與清單">
-      <div class="destinations">
-        <button id="myShelf"><svg><use href="#markIcon"/></svg>我的書架<small>0</small></button>
-        <button id="allBooks"><svg><use href="#bookIcon"/></svg>全部書庫<small>0</small></button>
-      </div>
+      <h2 id="shelfTitle">試讀書架</h2>
       <div class="listNav">
         <select id="lists" aria-label="書籍清單"></select>
         <button id="editList" hidden aria-label="管理清單" title="管理清單"><svg><use href="#pen"/></svg></button>
@@ -135,13 +159,12 @@
       </div>
     </nav>
     <div class="sectionHead">
-      <h2 id="shelfTitle">試讀書架</h2>
       <div id="tools" hidden>
         <button id="browseCats" aria-haspopup="dialog"><svg><use href="#spines"/></svg><span>全部分類</span><svg class="chevron"><use href="#right"/></svg></button>
         <label class="search"><svg><use href="#glass"/></svg><input type="search" autocomplete="off" aria-label="搜尋書名或作者" id="query" placeholder="搜尋書名或作者"></label>
         <select id="series" aria-label="篩選套書" hidden><option value="">全部套書</option></select>
         <select id="format" aria-label="篩選格式"><option value="">全部格式</option><option>EPUB</option><option>PDF</option><option>MOBI</option></select>
-        <select id="sort" aria-label="排序"><option value="active">最近閱讀</option><option value="new">最新匯入</option><option value="title">依書名</option></select>
+        <select id="sort" aria-label="排序"><option value="active">最近閱讀</option><option value="reading">讀過的書</option><option value="new">最新匯入</option><option value="title">依書名</option></select>
         <div id="views" role="group" aria-label="書架顯示方式">
           <button id="grid" aria-label="封面排列" title="封面排列"><svg><use href="#gridIcon"/></svg></button>
           <button id="rows" aria-label="清單排列" title="清單排列"><svg><use href="#rowsIcon"/></svg></button>
@@ -169,7 +192,9 @@
     </div>
     <div id="empty" hidden></div>
     <button class="more" id="more" hidden>顯示更多</button>
+    </section>
     <footer><span id="storage">正在連線</span><button id="try" hidden>查看試讀書</button><button id="logout" hidden>登出</button></footer>
+    </div>
   </section>
   <section id="notice" hidden><h2>暫時無法連線到書庫</h2><p></p><button class="primary" id="retry">重新連線</button></section>
 </main>
