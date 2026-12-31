@@ -1,0 +1,177 @@
+// File access is limited to files created or explicitly opened by this OAuth app.
+const scope='https://www.googleapis.com/auth/drive.file'
+const base='https://www.googleapis.com'
+const root=base+'/drive/v3'
+const upload=base+'/upload/drive/v3/files'
+const query=obj=>new URLSearchParams(obj).toString()
+export const validID=id=>/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(id)
+const fileID=id=>{
+  if(!/^[\w-]{5,200}$/.test(id))throw Error('雲端檔案編號錯誤')
+  return id
+}
+let script
+export function loadGoogle(){
+  if(window.google?.accounts?.oauth2)return Promise.resolve()
+  return script??=new Promise((resolve,reject)=>{
+    const s=document.createElement('script')
+    s.src='https://accounts.google.com/gsi/client'
+    s.async=true
+    s.onload=resolve
+    s.onerror=()=>{script=null; reject(Error('無法載入 Google 登入，請確認連線並重新整理'))}
+    document.head.append(s)
+  })
+}
+function authorize(clientId,renew=false) {
+  if(!validID(clientId))throw Error('請先設定網頁用戶端 ID')
+  return new Promise((resolve,reject)=>{
+    const oauth=window.google.accounts.oauth2
+    const client=oauth.initTokenClient({
+      client_id:clientId,scope,include_granted_scopes:false,
+      callback:r=>{
+        if(!r.access_token || r.error || !oauth.hasGrantedAllScopes(r,scope))
+          return reject(Error('尚未授權拾頁存取自己的 Drive 檔案'))
+        resolve(r.access_token)
+      },
+      error_callback:()=>reject(Error('登入視窗已關閉或遭封鎖，請用瀏覽器重新連結'))
+    })
+    client.requestAccessToken({prompt:renew?'':'select_account'})
+  })
+}
+async function identity(token){
+  const r=await fetch(root+'/about?fields=user(permissionId,emailAddress,displayName)',{
+    headers:{Authorization:'Bearer '+token},cache:'no-store',referrerPolicy:'no-referrer'
+  })
+  if(!r.ok)throw Error('無法開啟 Google Drive。請確認已啟用 Drive API 且授權有效。')
+  const {user}=await r.json()
+  if(!user?.permissionId)throw Error('無法確認 Google 帳號')
+  return user
+}
+export class Drive {
+  #token
+  #pending
+  #cache=new Map()
+  constructor(clientId,renewDialog) {
+    this.clientId=clientId
+    this.renewDialog=renewDialog
+  }
+  async login(renew=false){
+    const token=await authorize(this.clientId,renew)
+    const user=await identity(token)
+    if(this.user && user.permissionId!==this.user.permissionId)
+      throw Error('請使用原本的 Google 帳號，以免把資料寫入其他書庫')
+    this.user=user
+    this.label=user.emailAddress||user.displayName||'私人帳號'
+    this.#token=token
+  }
+  async request(url,options={},retry=true){
+    const u=new URL(url)
+    if(u.origin!==base || !/^\/(?:upload\/)?drive\/v3\//.test(u.pathname))
+      throw Error('Drive 位址不符，已停止連線')
+    const headers={...options.headers,Authorization:'Bearer '+this.#token}
+    let res
+    try{
+      res=await fetch(url,{...options,headers,cache:'no-store',referrerPolicy:'no-referrer',
+        signal:AbortSignal.timeout(options.body?.size>1e6?600000:90000)})
+    }catch{throw Error('Drive 連線中斷，請確認網路後重試')}
+    if(res.status===401&&retry){
+      if(headers.Authorization==='Bearer '+this.#token){
+        this.#pending??=this.renewDialog(()=>this.login(true)).finally(()=>this.#pending=null)
+        await this.#pending
+      }
+      return this.request(url,options,false)
+    }
+    if(!res.ok) {
+      const message=({401:'請重新連結 Google Drive',403:'請檢查 Drive 授權、容量及 API 設定',
+        404:'雲端檔案已移動或移除，請更新書架',429:'請稍後再試，Drive 暫時限制請求次數'})[res.status]
+      throw Object.assign(Error(message||'Drive 未完成操作，請重新整理後再試'),{status:res.status})
+    }
+    return res
+  }
+  async list(kind){
+    const files=[]
+    let pageToken
+    do {
+      const q="trashed = false and appProperties has { key='leafKind' and value='"+kind+"' }"
+      const r=await this.request(root+'/files?'+query({q,spaces:'drive',pageSize:100,
+        fields:'nextPageToken,files(id,version,appProperties,parents,ownedByMe,shared)',...(pageToken?{pageToken}:{})}))
+      const page=await r.json()
+      for(const f of page.files||[]){
+        if(!f.ownedByMe||f.shared)throw Error('書庫包含共用的 Drive 項目。請先確認私人存取權。')
+        files.push(f)
+      }
+      pageToken=page.nextPageToken
+    }while(pageToken)
+    return files
+  }
+  async directory(){
+    if(this.folder)return this.folder
+    const entries=await this.list('folder3')
+    if(entries.length)this.folder=entries.map(f=>f.id).sort()[0]
+    else {
+      const res=await this.request(root+'/files?fields=id',{method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({name:'拾頁・私人書庫',mimeType:'application/vnd.google-apps.folder',
+          appProperties:{leafKind:'folder3'}})})
+      this.folder=(await res.json()).id
+    }
+    return fileID(this.folder)
+  }
+  async upload(blob,name,kind,writer='',replace=''){
+    const meta={name,mimeType:blob.type||'application/octet-stream',
+      appProperties:{leafKind:kind,...(writer?{writer}:{})}}
+    if(!replace)meta.parents=[await this.directory()]
+    const url=upload+(replace?'/'+fileID(replace):'')
+    const method=replace?'PATCH':'POST'
+    const fields='&fields=id,version'
+    let res
+    if(blob.size>4*1024*1024){
+      const init=await this.request(url+'?uploadType=resumable'+fields,{method,headers:{
+        'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':meta.mimeType,
+        'X-Upload-Content-Length':String(blob.size)},body:JSON.stringify(meta)})
+      const dest=init.headers.get('Location')
+      if(!dest || !dest.startsWith(upload+'?') && !dest.startsWith(upload+'/'))
+        throw Error('無法建立 Drive 上傳工作，請重試')
+      res=await this.request(dest,{method:'PUT',headers:{'Content-Type':meta.mimeType},body:blob})
+    }else{
+      const boundary='leaf_'+crypto.randomUUID()
+      const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
+        JSON.stringify(meta),'\r\n--'+boundary+'\r\nContent-Type: '+meta.mimeType+'\r\n\r\n',blob,
+        '\r\n--'+boundary+'--\r\n'],{type:'multipart/related; boundary='+boundary})
+      res=await this.request(url+'?uploadType=multipart'+fields,{method,body})
+    }
+    return res.json()
+  }
+  async read(id){
+    return (await this.request(root+'/files/'+fileID(id)+'?alt=media')).blob()
+  }
+  async write(blob,name){
+    // Avoid sending a file-supplied MIME type inside the multipart headers.
+    const safe=blob.slice(0,blob.size,name.endsWith('.jpg')?'image/jpeg':'application/octet-stream')
+    return (await this.upload(safe,name,'asset3')).id
+  }
+  async trash(id) {
+    await this.request(root+'/files/'+fileID(id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{"trashed":true}'})
+  }
+  async states(){
+    const files=await this.list('index3')
+    const rows=[]
+    for(const f of files){
+      const cache=this.#cache.get(f.id)
+      if(!cache||cache.version!==f.version){
+        const state=JSON.parse(await (await this.read(f.id)).text())
+        if(state.format!==3||state.writer!==f.appProperties.writer||!Array.isArray(state.entries))
+          throw Error('雲端書庫索引格式不符，已停止寫入')
+        this.#cache.set(f.id,{version:f.version,state})
+      }
+      rows.push({id:f.id,...this.#cache.get(f.id).state})
+    }
+    return rows
+  }
+  async save(entries,writer,id){
+    const body={format:3,writer,entries}
+    const blob=new Blob([JSON.stringify(body)],{type:'application/json'})
+    const f=await this.upload(blob,'書庫索引-'+writer+'.json','index3',writer,id)
+    this.#cache.set(f.id,{version:f.version,state:body})
+    return f.id
+  }
+}

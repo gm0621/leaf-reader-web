@@ -1,0 +1,14 @@
+const scope = self.registration.scope
+const prefix = 'leaf['+scope+']-'
+const key = prefix+'82680004e071'
+const assets = ["/","/app.js","/classify.js","/common.js","/drive.js","/foliate/epub.js","/foliate/epubcfi.js","/foliate/fixed-layout.js","/foliate/mobi.js","/foliate/overlayer.js","/foliate/paginator.js","/foliate/progress.js","/foliate/search.js","/foliate/text-walker.js","/foliate/tts.js","/foliate/vendor/fflate.js","/foliate/vendor/zip.js","/foliate/view.js","/icon-180.png","/icon-192.png","/icon-512.png","/import.js","/index.html","/lake.svg","/manifest.webmanifest","/marks.js","/pdf/pdf.min.mjs","/pdf/pdf.worker.min.mjs","/reader.js","/samples/echo.mobi","/samples/night.epub","/samples/tide.pdf","/style.css","/transfer.js","/web-library.js"].map(path=>new URL('.'+path,scope).href)
+self.addEventListener('install', e=>e.waitUntil(caches.open(key).then(c=>c.addAll(assets))))
+self.addEventListener('activate', e=>e.waitUntil((async()=>{
+  for (const k of await caches.keys()) if (k.startsWith(prefix) && k!==key) await caches.delete(k)
+  await clients.claim()
+})()))
+self.addEventListener('fetch',e=>{
+  const u = new URL(e.request.url)
+  if (e.request.method!=='GET' || u.origin!==location.origin || !assets.includes(u.href)) return
+  e.respondWith(caches.open(key).then(async c=>(await c.match(e.request))||fetch(e.request)))
+})

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#18443d">
+<meta name="leaf-mode" content="pages">
+<meta name="leaf-client" content="">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; frame-src blob: https://accounts.google.com/gsi/; connect-src 'self' blob: https://accounts.google.com/gsi/ https://www.googleapis.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; media-src blob: data:">
+<title>拾頁・私人書房</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+<symbol id="add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="sync" viewBox="0 0 24 24"><path d="M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-3-3m0 6v-6h6"/></symbol>
+<symbol id="glass" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></symbol>
+<symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+<symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M20 14A9 9 0 1 1 10 3a7.5 7.5 0 0 0 10 11Z"/></symbol>
+<symbol id="list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.1"/></symbol>
+<symbol id="pen" viewBox="0 0 24 24"><path d="M13 4H4v17h16v-9M8 16l4-1 10-10-3-3L9 12Z"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+</svg>
+<header class="nav wrap">
+  <div class="brand"><img src="./icon-180.png" width="39" height="39" alt="">拾頁<span>私人書房</span></div>
+  <div class="navActions">
+    <button id="refresh" title="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
+    <button id="help" aria-label="使用說明"><svg><use href="#info"/></svg></button>
+    <button class="primary" id="upload" hidden><svg><use href="#add"/></svg>匯入書籍</button>
+  </div>
+</header>
+<main class="wrap">
+  <section id="login" hidden>
+    <div class="cloudWelcome">
+  <div class="scene"><div class="eyebrow">LEAF READER　 /　 拾頁</div>
+  <h1>打開你的私人書房</h1><p>選一本書，從上次讀到的地方繼續。</p></div>
+  <div class="choices">
+    <h2>選擇書庫</h2>
+    <p>用同一個 Google 帳號，就能在手機、平板和電腦接續閱讀，並同步畫線和筆記。</p>
+    <button id="drive" class="primary">連結 Google Drive</button>
+    <p id="googleHint">拾頁只要求存取由這個應用程式建立或由你指定的檔案。</p>
+    <button id="device">在這台裝置閱讀　→</button>
+    <p>使用此瀏覽器的儲存空間。清除網站資料會移除本機書庫，請保留原始書檔。</p>
+    <details id="setup" hidden><summary>設定 Google 登入</summary>
+    <label for="client">OAuth 網頁用戶端 ID</label><input id="client" autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com">
+    <p>只輸入公開 Client ID，請勿輸入密碼或用戶端密鑰。授權的 JavaScript 來源請填 <code id="origin"></code></p>
+    <button id="apply">儲存設定</button></details>
+    <p id="signinError" role="alert"></p>
+  </div>
+</div>
+  </section>
+  <section id="library" hidden>
+    <div class="hero">
+      <div class="intro">
+        <div id="kicker" class="eyebrow">我的私人藏書</div>
+        <h1 id="headline">從這一頁開始</h1>
+        <p id="subtitle">匯入 EPUB、PDF 或 MOBI，點開就能讀。</p>
+        <button id="heroAction" class="primary">匯入書籍</button>
+        <button id="folderAction">匯入資料夾</button>
+      </div>
+    </div>
+    <div id="importing" hidden role="status"><span></span><progress></progress></div>
+    <div id="errors" role="alert" hidden></div>
+    <div class="sectionHead">
+      <h2 id="shelfTitle">試讀書架</h2><span id="count"></span>
+      <div id="tools" hidden>
+        <label class="search"><svg><use href="#glass"/></svg><input type="search" aria-label="搜尋書名或作者" id="query" placeholder="搜尋書名或作者"></label>
+        <select id="series" aria-label="篩選套書" hidden><option value="">全部套書</option></select>
+        <select id="format" aria-label="篩選格式"><option value="">全部格式</option><option>EPUB</option><option>PDF</option><option>MOBI</option></select>
+        <select id="sort" aria-label="排序"><option value="active">最近閱讀</option><option value="new">最新匯入</option><option value="title">依書名</option></select>
+      </div>
+    </div>
+    <nav id="cats" aria-label="書籍分類"></nav>
+    <div id="samples" class="samples">
+      <button data-sample="night"><span class="cover night"><b>夜行書店</b></span><span><small>EPUB</small><strong>夜行書店</strong><span>一張未寫日期的車票。</span><em>加入並試讀 <svg><use href="#right"/></svg></em></span></button>
+      <button data-sample="tide"><span class="cover tide"><b>潮汐手帖</b></span><span><small>PDF</small><strong>潮汐手帖</strong><span>三幅海岸的觀察速寫。</span><em>加入並試讀 <svg><use href="#right"/></svg></em></span></button>
+      <button data-sample="echo"><span class="cover echo"><b>山的回聲</b></span><span><small>MOBI</small><strong>山的回聲</strong><span>雨停以後，山裡的聲音。</span><em>加入並試讀 <svg><use href="#right"/></svg></em></span></button>
+    </div>
+    <div id="cards"></div>
+    <p id="empty" hidden>沒有符合的書，請換個關鍵字或格式。</p>
+    <button class="more" id="more" hidden>顯示更多</button>
+    <footer><span id="storage">正在連線</span><button id="try" hidden>查看試讀書</button><button id="logout" hidden>登出</button></footer>
+  </section>
+  <section id="notice" hidden><h2>暫時無法連線到書庫</h2><p></p><button class="primary" id="retry">重新連線</button></section>
+</main>
+<input type="file" id="files" accept=".epub,.mobi,.pdf,.zip,application/pdf,application/epub+zip,application/x-mobipocket-ebook,application/zip" multiple hidden>
+<input type="file" id="folder" webkitdirectory multiple hidden>
+<section hidden id="reader" aria-label="閱讀器">
+  <header class="bar">
+    <button id="back" aria-label="回書架"><svg><use href="#left"/></svg><span>書架</span></button>
+    <div class="readTitle"><strong id="title"></strong><small id="saved" aria-live="polite"></small></div>
+    <button id="toc" aria-label="章節目錄"><svg><use href="#list"/></svg></button>
+    <button id="notes" aria-label="重點與筆記"><svg><use href="#pen"/></svg></button>
+    <button id="smaller" aria-label="縮小">A−</button><button id="bigger" aria-label="放大">A+</button>
+    <button id="theme" aria-label="切換夜間模式"><svg><use href="#moon"/></svg></button>
+  </header>
+  <div id="stage"></div>
+  <div id="selection" hidden><button id="mark">畫線摘錄</button><button id="annotate">加筆記</button></div>
+  <div class="bar bottom">
+    <button id="prev" aria-label="上一頁"><svg><use href="#left"/></svg></button>
+    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="閱讀進度">
+    <output id="page"></output>
+    <button id="next" aria-label="下一頁"><svg><use href="#right"/></svg></button>
+  </div>
+</section>
+<dialog id="dialog"><header><h2></h2><button aria-label="關閉"><svg><use href="#close"/></svg></button></header><div id="content"></div></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>
