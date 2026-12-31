@@ -178,7 +178,10 @@ export class Offline {
             dest=key.slice(0,key.lastIndexOf('/')+1)+row[1]
           }
         }
-        changes.push([dest,value])
+        // The split note's embedded ID must match its new key. Reuse the
+        // queued UUID so a retry can't create another copy of the same edit.
+        if(dest===key)changes.push([key,value])
+        else if(!shelf.records.has(dest))changes.push([dest,{...value,id:row[1]}])
       }
       resolved.push([row,key,dest===key])
     }
