@@ -26,6 +26,14 @@ const rules = {
 // Specific topics in the main title take precedence over a publisher's broad
 // subject tags, metaphors in the subtitle and examples in the first pages.
 const topics=[
+  ['語言學習',/英語|英文片語|多益|外語學習|日語|日文文法|韓語|法語/],
+  ['科技程式',/python|程式設計|資料結構|軟體工程|數據分析|人工智慧|生成式AI|機器學習|電腦網路|演算法/i],
+  ['運動健身',/慢跑|跑步|健身|肌力訓練|重訓|馬拉松|瑜伽/],
+  ['生活健康',/中醫|疾病|心臟|醫療|醫學|食譜|烹飪|營養學/],
+  ['心理成長',/讀懂夢|夢境解析|高敏感|拖延症/],
+  ['文學小說',/哈利[．・· ]?波特|推理小說|奇幻小說|武俠小說/],
+  ['科學自然',/大自然|相對論|量子力學|天體物理|諾貝爾物理|宇宙學/],
+  ['人際溝通',/說話術|說到.{1,6}心坎|談判術/],
   ['親子教育',/育兒|父母|兒童|親子|養育|教養|孩子|幼兒/],
   ['文學小說',/散文集|小說|文集|隨筆|詩集|養成記|短篇集/],
   ['閱讀寫作',/讀書法|閱讀法|速讀|寫作|劇本|讀[「『《]?書[」』》]?能|文案寫作|故事創作/],
@@ -73,11 +81,15 @@ function periodical({title='',filename='',subject='',toc='',excerpt=''}){
   const edition=/(?:19|20)\d\d(?:[年./-]?\d{1,2})?|(?:vol\.?|no\.?|#)\d+|\d{2,5}(?:期|[號号])?$/i
   const hit=reason=>({category:'雜誌',reason,score:20})
   for(const raw of [title,filename]){
-    const name=clean(raw)
+    // Stop endorsements such as a weekly's annual reading list from
+    // classifying the book itself. Bracketed issue prefixes are common on NAS.
+    const name=clean(raw).split(/[（(]/)[0]
     if(/合訂本|合订本|精選集|文章選集|文章選粹|\d+篇文章/.test(name))continue
-    const marker=name.match(issue)||raw.match(issue)
+    const marker=name.match(issue)||raw.split(/[（(]/)[0].match(issue)
+    if(/^(?:\[\d{4}[./-]?\d{2}(?:\d{2})?\])?\[\d{2,5}\](?:數位時代|今[周週]刊|商業[周週]刊|康健|經理人|天下雜誌|哈佛商業評論|互動英[語文]|經貿透視|好房網|MASTER60)/i.test(name))return hit('刊名與期別')
+    if(/^(?:大師輕鬆讀|科學人(?:中文版)?|Live互動英語|Money錢)\d{4,8}$/i.test(name))return hit('刊名與日期')
     if(marker&&(!/^第[一二三四五六七八九十]期/.test(marker[0])||masthead.test(name)))return hit(marker[0])
-    if(masthead.test(name)&&(edition.test(name)||/^(?:今周刊|商業[周週]刊|天下雜誌|遠見雜誌|數位時代|哈佛商業評論|國家地理雜誌|讀者文摘)$/.test(name)))return hit('刊名與期別')
+    if(masthead.test(name)&&!/[《「].*(?:週刊|周刊|雜誌)/.test(name)&&(edition.test(name)||/^(?:今周刊|商業[周週]刊|天下雜誌|遠見雜誌|數位時代|哈佛商業評論|國家地理雜誌|讀者文摘)$/.test(name)))return hit('刊名與期別')
   }
   if(/^(?:雜誌|杂志|期刊|magazine|periodical)s?$/i.test(subject.trim()))return hit('刊物類型')
   const contents=clean(toc)
@@ -104,7 +116,7 @@ export function classify({title='',subject='',description='',filename='',excerpt
 }
 
 export function suggest(book){
-  if(book.reason==='手動指定'||book.category==='雜誌')return book
+  if(book.reason==='手動指定'||book.category==='雜誌'||['主題與書目比對','同書或系列','公開書目核對','刊名與期別','來源分類與書名'].includes(book.reason))return book
   const magazine=periodical(book)
   if(magazine)return magazine
   const topic=titleTopic(book.title)

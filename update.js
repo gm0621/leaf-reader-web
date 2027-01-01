@@ -5,19 +5,20 @@ const current=$('version').querySelector('b').textContent.slice(1)
 
 function history(){
   const section=el('section',null,'releaseNotes')
-  section.append(el('h3','更新紀錄'),el('b','v1.5.1　夜間閱讀與跨頁畫線'))
+  section.append(el('h3','更新紀錄'),el('b','v1.5.2　智慧分類與封面修補'))
   const list=el('ul')
   for(const line of [
-    '修正深色場景裡，夜間書頁出現白底淺字的問題。',
-    '翻頁會依書籍排版和閱讀方向自動調整。',
-    '點按、滑動、左右方向鍵及進度條使用同一個方向。',
-    '可在設定為個別書籍指定翻頁方向，儲存在這台裝置。',
-    '選字後按「跨頁」保留並翻頁，繼續選字再按「合併畫線」。',
-    '跨頁摘錄共用一則筆記，可一起改色、加標籤與匯出。'
+    '從「匯入書籍」選取書目修補包，核對書名和封面更新數量。',
+    '展開「查看各類數量」可先預覽分類分布。',
+    '修補前自動建立並驗證備份，保留手動分類、進度和筆記。',
+    '修補時分開統計原封面與書房設計書衣。',
+    '支援辨識檔名開頭以方括號標示期數的刊物。',
+    '改善期刊辨識，避免將引用雜誌推薦的書籍當成雜誌。'
   ])list.append(el('li',line))
   const older=el('details')
   older.append(el('summary','過去版本'))
   for(const [version,description] of [
+    ['1.5.1','夜間閱讀對比、智慧翻頁方向與跨頁畫線'],
     ['1.5.0','無限書庫、雙來源篩選、增量掃描及容量提醒'],
     ['1.4.1','滑動與兩側翻頁、借閱頁快取相容性'],
     ['1.4.0','好友借閱、連結分享、LINE 與 QR Code、私人裝置自動登入'],

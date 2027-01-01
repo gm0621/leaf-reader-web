@@ -80,3 +80,35 @@ export async function unpack(entries,BlobWriter,books){
   if(!missing)return list
   return await confirmImport(list.length,missing,location)?list:[]
 }
+
+export async function importPatch(entries,BlobWriter,onProgress){
+  const {readPatch}=await import('./metadata-patch.js')
+  const data=await readPatch(entries,BlobWriter)
+  const preview=await api('/api/metadata-patch',{method:'PUT',rows:data.rows})
+  if(!preview.length)return '書目已是最新，或沒有符合的書籍'
+  const totals=new Map()
+  let covers=0,designs=0,titles=0,topics=0
+  for(const row of preview){
+    if(row.subject){
+      const c=row.subject.category
+      totals.set(c,1+(totals.get(c)||0))
+      topics++
+    }
+    if(row.title)titles++
+    if(row.cover==='original')covers++
+    if(row.cover==='design')designs++
+  }
+  const counts='分類 '+topics+' 本、書名 '+titles+' 本、原封面 '+covers+' 張、書房設計書衣 '+designs+' 張'
+  const ok=await new Promise(resolve=>{
+    const details=el('details')
+    details.append(el('summary','查看各類數量'),el('p',[...totals].map(([c,n])=>c+' '+n).join('、')))
+    dialog('匯入書目修補包',el('p','將更新 '+preview.length+' 本。'+counts+'。'),
+      ...(topics?[details]:[]),el('p','套用前會建立備份。保留手動分類、原有封面、進度與筆記。請只匯入可信任的修補包。'),
+      button('取消',closeDialog),button('備份並套用',()=>{resolve(true);closeDialog()},'primary'))
+    $('dialog').addEventListener('close',()=>resolve(false),{once:true})
+  })
+  if(!ok)return '已取消修補'
+  onProgress(0,covers+designs)
+  await api('/api/metadata-patch',{method:'PUT',...data,preview,onProgress})
+  return '已修補 '+preview.length+' 本，'+counts
+}

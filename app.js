@@ -764,7 +764,7 @@ async function add(files,sample) {
   progress.hidden=false
   $('errors').hidden=true
   const bar=progress.querySelector('progress')
-  let duplicate=0, added=0,last
+  let duplicate=0, added=0,last,patchResult=''
   try {
     progress.querySelector('span').textContent='正在整理匯入清單…'
     for (const file of files) {
@@ -777,6 +777,17 @@ async function add(files,sample) {
         configure({useWebWorkers:false})
         const reader=new ZipReader(new BlobReader(file))
         const index=await reader.getEntries()
+        if(web&&index.some(e=>e.filename==='leaf-patch.json')){
+          try{
+            patchResult=await (await import('./transfer.js')).importPatch(index,BlobWriter,(n,total)=>{
+              bar.max=Math.max(1,total);bar.value=n
+              progress.querySelector('span').textContent=n?'補齊封面 '+n+' / '+total:'正在備份並驗證書庫…'
+            })
+            $('scanStatus').textContent=patchResult
+            books=(await api('/api/books?after=')).books
+          }finally{await reader.close()}
+          continue
+        }
         if(web&&index.some(e=>e.filename==='leaf-catalog.json')){
           const result=await (await import('./transfer.js')).catalog(index,BlobWriter,books,(n,total)=>{
             bar.max=total;bar.value=n
@@ -836,6 +847,7 @@ async function add(files,sample) {
   }
   else if(added&&cloud)await api('/api/preview')
   if (sample && last) await startRead(last)
+  else if(patchResult&&!list.length&&!added&&!errors.length)toast(patchResult)
   else toast(`新增 ${added} 本，略過 ${duplicate} 本重複書籍`+(errors.length?'，失敗 '+errors.length+' 本':''))
 }
 for(const b of document.querySelectorAll('[data-sample]')) b.onclick=safe(async()=>{
@@ -850,7 +862,8 @@ function importOptions(open){
   $('upload').setAttribute('aria-expanded',String(open))
 }
 $('upload').onclick=()=>importOptions($('importOptions').hidden)
-$('fileAction').onclick=()=>{importOptions(false);$('files').click()}
+$('patchAction').hidden=!web
+$('patchAction').onclick=$('fileAction').onclick=()=>{importOptions(false);$('files').click()}
 document.addEventListener('click',e=>{if(!$('importMenu').contains(e.target))importOptions(false)})
 document.addEventListener('focusin',e=>{if(!$('importMenu').contains(e.target))importOptions(false)})
 document.addEventListener('keydown',e=>{

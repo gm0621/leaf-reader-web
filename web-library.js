@@ -341,6 +341,11 @@ export class Shelf{
       }
       return result
     }
+    if(url==='/api/metadata-patch'&&method==='PUT'){
+      await this.sync()
+      const {applyPatch}=await import('./metadata-patch.js')
+      return applyPatch(this,opts)
+    }
     if(url==='/api/organizer'&&method==='PUT'){
       await this.sync()
       return organizeShelf(this,opts)
