@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="./center.css">
 <link rel="stylesheet" href="./reading.css">
 <link rel="stylesheet" href="./library.css">
+<link rel="stylesheet" href="./loans.css">
 <script type="module" src="./install.js"></script>
 <link rel="modulepreload" href="./common.js">
 <link rel="modulepreload" href="./classify.js">
@@ -73,7 +74,7 @@
 </svg>
 <header class="nav wrap">
   <div class="brand"><img src="./icon-180.png" width="48" height="48" alt=""><div>吉米書房<small>GIMMY BOOKS</small></div>
-    <button id="version" title="檢查吉米書房更新"><b>v1.3.0</b><span>檢查更新</span></button>
+    <button id="version" title="檢查吉米書房更新"><b>v1.4.0</b><span>檢查更新</span></button>
   </div>
   <div class="navActions">
     <button id="refresh" title="更新書架" aria-label="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
@@ -96,6 +97,9 @@
   <div class="choices">
     <h2>選擇書庫</h2>
     <p>登入同一個帳號，書架、進度和畫線筆記就能跟著你換裝置。</p>
+    <label id="rememberLine"><input type="checkbox" id="rememberDevice">記住這台私人裝置</label>
+    <p id="rememberHint">共用裝置請勿勾選。登出即可取消自動登入。Google 測試期間，約每 7 天需重新驗證。</p>
+    <button id="forgetDevice" hidden>取消此裝置的自動登入</button>
     <button id="drive" class="primary"><svg><use href="#cloudIcon"/></svg>連結 Google Drive</button>
     <p id="googleHint">更新書架時，專用服務會驗證你的帳號，唯讀掃描「吉米書房」資料夾。封面、分類和筆記另存於你的 Drive。</p>
     <button id="device"><svg><use href="#bookIcon"/></svg>在這台裝置閱讀</button>
@@ -152,7 +156,7 @@
       <div id="clipFeed"></div>
     </section>
     <section id="meRoom" hidden aria-label="我的閱讀"></section>
-    <div id="archiveSlot" hidden><button class="softAction" id="openVault">備份與還原</button><button class="softAction" id="myHealth">書庫健檢</button></div>
+    <div id="archiveSlot" hidden><button class="softAction" id="openVault">備份與還原</button><button class="softAction" id="myLoans" hidden>我的分享</button><button class="softAction" id="myHealth">書庫健檢</button></div>
     <div id="installSlot" hidden></div>
     <div class="syncLine">
     <div id="sourceLine" hidden>

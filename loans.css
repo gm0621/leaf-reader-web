@@ -1,0 +1,26 @@
+#dialog .loanPanel{gap:12px}
+.loanPanel input,.loanPanel select{display:block}
+.loanPanel input[readonly]{font-size:13px;padding:13px 10px}
+.loanPanel [role=alert],.loanActive{color:var(--tab)}
+.loanActions{display:grid;grid-template-columns:1.22fr .8fr 1fr;gap:6px}
+.loanActions a{display:grid;place-items:center;text-decoration:none;font-weight:700;border-radius:10px}
+.loanActions button{padding-inline:3px;font-size:14px}
+.loanQR{text-align:center}
+.loanQR img{width:min(100%,270px);image-rendering:pixelated;border-radius:10px}
+.loanItem{border-top:1px solid var(--line);padding:14px 0}
+.loanItem b{font-size:14px}
+.loanItem small{display:block;white-space:pre-line;margin-bottom:12px}
+.borrow{background:linear-gradient(150deg,#e4eaf7,#fbf8f1);min-height:100dvh;display:grid;align-items:center}
+.borrow #loanWelcome{width:min(92vw,480px);margin:20px auto;background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:0 20px 55px #172b4917;overflow:hidden}
+#loanWelcome .brand{padding:18px 24px}
+.loanScene{background:url('./whale.webp') no-repeat center/cover;aspect-ratio:2.4}
+#loanMessage{padding:24px 26px 30px;overflow-wrap:anywhere}
+#loanMessage h1{font:700 24px/1.45 var(--serif);margin:0}
+#loanMessage p{color:var(--muted);font-size:15px;line-height:1.8}
+#loanMessage form{display:grid;gap:10px}
+#loanMessage input{width:100%;text-align:center;font-size:18px;letter-spacing:.2em}
+#loanMessage button{width:100%}
+.borrow.loanPaused :is(#reader,#dialog){visibility:hidden!important}
+#rememberLine{display:flex;align-items:center;gap:9px;margin:12px 0 4px;font-size:15px}
+#rememberLine input{flex:none;width:21px;min-height:21px;height:21px;accent-color:var(--action)}
+#rememberHint{font-size:13px;color:var(--muted);margin:0 0 10px;line-height:1.65}

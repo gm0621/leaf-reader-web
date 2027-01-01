@@ -1,7 +1,7 @@
 import { dayKey } from './journal.js'
 
 const windowMs=30*86400000
-const current=([key,row])=>row[2]!=null&&!key.startsWith('removed/')
+const current=([key,row])=>row[2]!=null&&!key.startsWith('removed/')&&!key.startsWith('loan-note/')
 const live=s=>[...s.records].filter(current).map(([k,r])=>[k,r[2]]).sort(([a],[b])=>a<b?-1:a>b?1:0)
 const count=rows=>rows.filter(([k])=>k.startsWith('book/')).length
 const json=value=>new Blob([JSON.stringify(value)],{type:'application/json'})

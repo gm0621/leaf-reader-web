@@ -1,3 +1,4 @@
+import { register,resume,remembered,forget } from './device-login.js'
 // File access is limited to files created or explicitly opened by this OAuth app.
 const scope='https://www.googleapis.com/auth/drive.file'
 const base='https://www.googleapis.com'
@@ -53,12 +54,19 @@ export class Drive {
   #pending
   #cache=new Map()
   #covers=new Map()
-  constructor(clientId,renewDialog) {
+  constructor(clientId,renewDialog,mode='once') {
+    this.mode=mode
     this.clientId=clientId
     this.renewDialog=renewDialog
   }
   async login(renew=false,early=false){
-    const token=await authorize(this.clientId,renew)
+    let token
+    if(this.mode==='remember'&&!renew)token=await register(this.clientId,scope)
+    else if(this.mode==='auto'||renew&&this.mode==='remember'&&remembered())token=await resume()
+    else {
+      token=await authorize(this.clientId,renew)
+      if(!renew&&remembered())await forget()
+    }
     // On a fresh connection only, discover index IDs while checking identity.
     // No file contents are fetched until both checks have succeeded.
     const first=!this.user&&!renew
@@ -82,7 +90,8 @@ export class Drive {
   }
   async request(url,options={},retry=true){
     const u=new URL(url)
-    const scan=u.origin===scanner && /^\/books(?:\/(?:id|hash)\/[\w-]{6,180})?$/.test(u.pathname)
+    const loan=u.origin===scanner&&/^\/loans\/(create|revoke|list)$/.test(u.pathname)&&!u.search&&!u.hash&&options.method==='POST'
+    const scan=loan||u.origin===scanner && /^\/books(?:\/(?:id|hash)\/[\w-]{6,180})?$/.test(u.pathname)
       && !u.search && !u.hash && !options.method
     if(!scan&&(u.origin!==base || !/^\/(?:upload\/)?drive\/v3\//.test(u.pathname)))
       throw Error('Drive 位址不符，已停止連線')
@@ -95,7 +104,16 @@ export class Drive {
     }catch{throw Object.assign(Error('Drive 連線中斷，請確認網路後重試'),{network:true})}
     if(res.status===401&&retry){
       if(headers.Authorization==='Bearer '+this.#token){
-        this.#pending??=this.renewDialog(()=>this.login(true)).finally(()=>this.#pending=null)
+        this.#pending??=(async()=>{
+          if(this.mode!=='once'&&remembered()){
+            try{await this.login(true);return}
+            catch(e){if(!e.expired)throw e}
+          }
+          await this.renewDialog(async()=>{
+            if(this.mode!=='once')this.mode='remember'
+            await this.login(this.mode==='once')
+          })
+        })().finally(()=>this.#pending=null)
         await this.#pending
       }
       return this.request(url,options,false)
@@ -103,8 +121,9 @@ export class Drive {
     if(!res.ok) {
       if(scan){
         const {error}=await res.json().catch(()=>({}))
-        const msg=({owner:'請使用吉米書房書庫的擁有者帳號登入',folder:'找不到「吉米書房」資料夾，請確認名稱和檢視權限',
-          removed:'原書已移出「吉米書房」或內容有變動，請更新書架',changed:'書檔正在同步，請稍後更新書架',
+        const msg=({input:'請檢查書名與四位數密碼',date:'請選擇未來一年內的到期時間',setup:'借閱服務尚未啟用',
+          owner:'請使用吉米書房書庫的擁有者帳號登入',folder:'找不到「吉米書房」資料夾，請確認名稱和檢視權限',
+          removed:loan?'請先確認相同原書位於 Drive「吉米書房」第一層':'原書已移出「吉米書房」或內容有變動，請更新書架',changed:'書檔正在同步，請稍後更新書架',
           viewer:'檢視者連線失敗，請檢查服務帳戶憑證',verify:'無法確認登入狀態，請重新登入',
           config:'唯讀服務的設定尚未就緒',identity:'無法取得 Google 帳號資料，請重新連結',
           signing:'無法使用檢視者憑證，請檢查服務設定',redirect:'Google 要求轉址，已停止傳送認證資料',
@@ -191,6 +210,10 @@ export class Drive {
     this.#covers.set(id,pending)
     if(this.#covers.size>64)this.#covers.delete(this.#covers.keys().next().value)
     return pending
+  }
+  async loan(op,item){
+    if(!['create','list','revoke'].includes(op))throw Error('無法辨識借閱操作')
+    return (await this.request(scanner+'/loans/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(item)})).json()
   }
   async scanFiles(){
     const {files}=await (await this.request(scanner+'/books')).json()

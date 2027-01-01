@@ -1,3 +1,4 @@
+import { remembered,forget } from './device-login.js'
 import { organizeShelf } from './organizer.js'
 import { extra } from './library-model.js'
 import { vault,daily,recycle,recover,checkpoint } from './vault.js'
@@ -295,6 +296,28 @@ export class Shelf{
     const initialFiles=this.initialFiles
     this.initialFiles=undefined
     if(url==='/api/reconnect')return this.sync()
+    if(url==='/api/loans'&&method==='PUT'){
+      if(this.store.local||this.store.offline||!navigator.onLine)throw Error('請連線並使用原 Google 帳號')
+      const {op,id,days,expires,pin,label,offset}=JSON.parse(opts.body)
+      if(op==='revoke')return this.store.loan(op,{id})
+      await this.sync()
+      if(this.disconnected)throw Error('借閱管理需要網路連線')
+      if(op==='list'){
+        const result=await this.store.loan(op,{offset})
+        for(const row of result.items)row.label=this.value('loan-note/'+row.id)||''
+        return result
+      }
+      const b=this.book(id)
+      if(op!=='create'||!b)throw Error('請重新選取一本書')
+      const result=await this.store.loan(op,{hash:b.id,format:b.format,title:b.title,days,expires,pin})
+      if(label){
+        try{
+          await this.commit([['loan-note/'+result.item.id,String(label).trim().slice(0,48)]])
+          result.item.label=label
+        }catch{result.warning='借閱已建立，但私人備註未同步。'}
+      }
+      return result
+    }
     if(url==='/api/organizer'&&method==='PUT'){
       await this.sync()
       return organizeShelf(this,opts)
@@ -411,6 +434,8 @@ export async function dispatch(url,opts={}){
   if(url==='/api/session'){
     if(opts.method==='DELETE'){
       await shelf.queue
+      if(shelf.cache?.pending.size&&!store.offline)throw Error('請先完成待同步的閱讀紀錄，再登出')
+      if(!store.local&&!store.offline&&remembered())await forget()
       if(shelf.cache&&!store.offline)await shelf.cache.clear()
       if(!store.offline)await shelf.launch?.clear()
       sessionStorage.removeItem(prefix+'local')
@@ -482,7 +507,7 @@ export async function setup(refresh){
     location.reload()
   }
   const start=async store=>{
-    $('drive').disabled=$('device').disabled=offlineLogin.disabled=true
+    $('drive').disabled=$('device').disabled=offlineLogin.disabled=remember.disabled=$('forgetDevice').disabled=true
     display('')
     try{
       if(store.local){await store.open();sessionStorage.setItem(prefix+'local','yes')}
@@ -515,20 +540,36 @@ export async function setup(refresh){
       document.body.classList.toggle('deviceLibrary',!!store.local)
       await refresh(startup)
     }catch(e){display(e.message)}
-    finally{$('drive').disabled=$('device').disabled=offlineLogin.disabled=false}
+    finally{
+      $('drive').disabled=validID(id)&&!window.google?.accounts?.oauth2
+      $('device').disabled=offlineLogin.disabled=remember.disabled=$('forgetDevice').disabled=false
+      $('forgetDevice').hidden=!remembered()
+    }
   }
   const device=async()=>start(new Device())
+  const remember=$('rememberDevice')
+  remember.checked=remembered()
+  $('forgetDevice').hidden=!remembered()
+  $('forgetDevice').onclick=async()=>{
+    try{await forget();location.reload()}catch(e){display(e.message)}
+  }
   $('device').onclick=device
   if(validID(id)){
     $('drive').disabled=true
-    loadGoogle().then(()=>{$('drive').disabled=false}).catch(e=>display(e.message))
-    $('drive').onclick=()=>start(new Drive(id,renewDialog))
+    loadGoogle().then(()=>{$('drive').disabled=remember.disabled}).catch(e=>display(e.message))
+    $('drive').onclick=()=>start(new Drive(id,renewDialog,remember.checked?'remember':'once'))
   }else{
     $('drive').textContent='設定 Google Drive'
     $('drive').onclick=()=>{$('setup').open=true;$('client').focus()}
     $('googleHint').textContent='管理者完成 Google 登入設定後，即可跨裝置同步。'
   }
   if(!navigator.onLine&&lastAccount())await offline()
+  else if(validID(id)&&remembered()&&sessionStorage.getItem(prefix+'local')!=='yes'){
+    $('login').hidden=false
+    display('正在重新連結私人書庫…')
+    await start(new Drive(id,renewDialog,'auto'))
+    $('forgetDevice').hidden=!remembered()
+  }
   else if(sessionStorage.getItem(prefix+'local')==='yes'){
     const store=new Device()
     try{await store.open();shelf=new Shelf(store);document.body.classList.add('deviceLibrary')}

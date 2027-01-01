@@ -22,6 +22,12 @@ function prepareReader(format){
 
 let current
 export const active=()=>!!current
+export async function closeLoan(){
+  if(current?.loan){
+    await current.flush()
+    await current?.close(true)
+  }
+}
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n))
 const stage=$('stage')
 const status=text=>{
@@ -34,22 +40,23 @@ const status=text=>{
   $('saved').textContent=text
 }
 
-export async function read(book,refresh,{clip,edit,finish}={}) {
+export async function read(book,refresh,{clip,edit,finish,loan}={}) {
   if(current) return
   const r=new Reader(book,refresh)
   r.finish=finish
+  r.loan=loan
   current=r
   try {
     const [{book:fresh,marks},blob,{Marks}]=await Promise.all([
-      readingState(path(book)),api(path(book)+'/file',{blob:true}),
-      import('./marks.js'),prepareReader(book.format)
+      loan?{book,marks:[]}:readingState(path(book)),loan?loan.file:api(path(book)+'/file',{blob:true}),
+      loan?{}:import('./marks.js'),prepareReader(book.format)
     ])
     if (current!==r) return
     r.book=fresh
     const mark=clip&&marks.find(m=>m.id===clip)
     const anchor=mark?.anchor
     if(clip&&!anchor)toast('這則摘錄已變更，已開啟上次閱讀位置')
-    r.marks=new Marks(r,marks)
+    r.marks=loan?{watch(){},indicate(){},connect(){},clear(){},redraw(){},destroy(){}}:new Marks(r,marks)
     const file=new File([blob],'book.'+fresh.format)
     if (r.pdf) {
       const {doc,pdf}=await openPDF(file)
@@ -63,7 +70,7 @@ export async function read(book,refresh,{clip,edit,finish}={}) {
     r.ready=true
     r.marks.indicate()
     keepAwake(r)
-    r.track()
+    if(!loan)r.track()
     r.controls(true)
     status('已同步')
     if (!anchor && !fresh.position && r.position) r.queue()
@@ -280,6 +287,11 @@ class Reader {
     if(this.saving) await this.saving
     if(!this.dirty || !this.position || this.conflict || this.saving) return
     this.dirty=false
+    if(this.loan){
+      try{this.loan.save(this.position);status('已存本機')}
+      catch{status('此瀏覽器無法儲存進度')}
+      return
+    }
     const position=this.position
     this.saving=put(path(this.book)+'/progress',{position,revision:this.book.revision},true)
       .then(saved=>{

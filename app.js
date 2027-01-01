@@ -615,6 +615,7 @@ function render() {
   obs.disconnect()
   displayLayout()
   $('studyTools').hidden=!web||!books.length||picking
+  $('myLoans').hidden=!cloud||offline
   $('health').hidden=offline
   drawRooms({room,view,offline,books:ordered,data,groups,shelf,icon,cover:bookCover,open:startRead,toRoom,showBooks:switchView,repaint:render})
   $('try').hidden=!books.length||room!=='catalog'||!!current
@@ -952,6 +953,8 @@ $('help').onclick=()=>dialog('使用吉米書房',...[
   '點名稱旁的版本號查看更新紀錄並檢查新版本。按「立即更新」會重新載入網頁。',
   '點場景名稱可選擇三間書房，左右箭頭可以直接換景。主題會套用至整個書房和閱讀工具列。場景與書架排列只會記在這台裝置。',
   ...(web?['掃描期間可繼續搜尋或閱讀，請保持書房開啟。按「更新書架」只會掃描 Google Drive「吉米書房」這一層的 EPUB、PDF 和 MOBI，略過捷徑與子資料夾。書檔維持原位，重複內容不會覆蓋筆記。請保留原檔以便閱讀。',
+    '在登入頁勾選「記住這台私人裝置」再連結 Google Drive，下次可自動開啟書庫。請在連線時按「登出」取消。Google 要求時仍需重新驗證。',
+    '在書籍資訊按「分享借閱」，設定期限後建立連結。朋友需連網，可免登入閱讀該版本。「我的 → 我的分享」可查看或提前收回。請只分享有權提供的書籍。',
     '各裝置連結同一個 Google 帳號就能共用書架。請保留 Drive 內的「吉米書房・私人書庫」與書庫索引。舊版建立的書庫可繼續使用。',
     '手機和平板會自動下載「我的書架」裡的書。電腦可從「離線設定」開啟。看到「已下載」後，即使沒有網路也能讀。移出書架或登出會清除下載。',
     '離線進度、畫線與筆記會先存在這台裝置。連網後開著書房，必要時重新連結原 Google 帳號。請等同步完成再換裝置或清除網站資料。',
@@ -983,6 +986,7 @@ $('smartLists').onclick=safe(study.smart)
 $('seriesShelf').onclick=safe(study.series)
 $('health').onclick=$('myHealth').onclick=safe(study.health)
 $('batchGroup').onclick=safe(()=>study.merge(books.filter(b=>picked.has(b.id))))
+$('myLoans').onclick=safe(async()=>{const {myLoans}=await import('./loans.js');await myLoans()})
 $('openVault').onclick=safe(async()=>{
   if(scanning||busy||saving||loading)return toast('請在目前操作完成後再試')
   const {openVault}=await import('./archive.js')
@@ -990,4 +994,4 @@ $('openVault').onclick=safe(async()=>{
 })
 setupUpdates(()=>busy||scanning||saving||loading||active()||$('drive')?.disabled&&$('device')?.disabled)
 if (web) await (await import('./web-library.js')).setup(refresh)
-refresh()
+if ($('library').hidden) refresh()

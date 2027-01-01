@@ -105,6 +105,7 @@ export function createStudy(ctx){
       el('small',lists.length?'收錄於 '+lists.join('、'):'尚未加入書架或清單')]
     const buttons=[button(b.position?'接續閱讀':'開始閱讀',()=>{closeDialog();return ctx.open(b)},'primary')]
     if(online())buttons.push(soft('編輯書目與評分',()=>edit(b)),soft('分類與套書',()=>ctx.manage(b)))
+    if(online()&&!local)buttons.push(soft('分享借閱',async()=>{const {lend}=await import('./loans.js');lend(b)}))
     if(back)buttons.push(soft('返回',back))
     text.push(actions(...buttons))
     if(b.rating||b.review)text.push(title('我的心得 '+('★'.repeat(b.rating||0))),note(b.review||''))
