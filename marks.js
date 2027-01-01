@@ -1,9 +1,40 @@
 import { color,colorName,swatches,decorate,parseTags,tagsOf } from './colors.js'
 import { $, el, button, dialog, closeDialog, toast, api, put, path, safe } from './common.js'
+import { focusMode } from './reading.js'
 import { Overlayer } from './foliate/overlayer.js'
 
 const cap=n=>Math.min(1,Math.max(0,n))
 const rnd=n=>Number(cap(n).toFixed(6))
+// Keep the first anchor at its original location for older readers, deep links
+// and bookmarks. Extra positions belong to the same note and revision.
+const parts=a=>Array.isArray(a.more)?[a,...a.more]:[a]
+const locationOf=({cfi,page,rects})=>cfi?{cfi}:{page,rects}
+const sameLocation=(a,b)=>JSON.stringify(parts(a).map(locationOf))===JSON.stringify(parts(b).map(locationOf))
+function combine(list){
+  if(list.length===1)return list[0]
+  const all=list.flatMap(x=>parts(x.anchor))
+  const first=all[0],last=all.at(-1)
+  const label=first.page?'第 '+first.page+' 至 '+last.page+' 頁':first.label+' · 跨頁'
+  return {quote:list.map(x=>x.quote).join('\n'),anchor:{...first,label:label.slice(0,160),more:all.slice(1).map(locationOf)}}
+}
+function pdfSelection(range){
+  // A native selection in scrolling mode may span different PDF text layers.
+  const chunks=[]
+  for(const layer of $('stage').querySelectorAll('.textLayer')){
+    if(!range.intersectsNode(layer))continue
+    const part=range.cloneRange()
+    if(!layer.contains(range.startContainer))part.setStart(layer,0)
+    if(!layer.contains(range.endContainer))part.setEnd(layer,layer.childNodes.length)
+    const quote=part.toString().trim()
+    if(!quote)continue
+    const page=Number(layer.parentElement.dataset.page)
+    const box=layer.getBoundingClientRect()
+    const rects=[...part.getClientRects()].filter(r=>r.width>0&&r.height>0).map(r=>[
+      rnd((r.x-box.x)/box.width),rnd((r.y-box.y)/box.height),rnd(r.width/box.width),rnd(r.height/box.height)])
+    if(rects.length)chunks.push({anchor:{page,rects,label:'第 '+page+' 頁'},quote})
+  }
+  if(chunks.length)return combine(chunks)
+}
 export class Marks {
   constructor(reader,marks) {
     this.r=reader
@@ -11,6 +42,10 @@ export class Marks {
     this.endpoint=path(reader.book)+'/marks'
     this.controller=new AbortController()
     this.selected=null
+    this.carry=[]
+    $('extendMark').onclick=safe(()=>this.extend())
+    $('finishCarry').onclick=safe(()=>this.take(false))
+    $('cancelCarry').onclick=()=>{this.resetCarry();this.clear();toast('已取消跨頁摘錄')}
     $('selection').onpointerdown=e=>{ e.preventDefault(); this.pending=this.selected }
     $('mark').onclick=safe(()=>this.take(false))
     $('annotate').onclick=safe(()=>this.take(true))
@@ -22,7 +57,7 @@ export class Marks {
     view.addEventListener('draw-annotation',({detail:{draw,annotation}})=>draw(Overlayer.highlight,{color:color(annotation.color)}))
     view.addEventListener('create-overlay',()=>queueMicrotask(()=>this.redraw()))
     view.addEventListener('show-annotation',e=>{
-      const item=this.items.find(x=>x.quote && x.anchor.cfi===e.detail.value)
+      const item=this.items.find(x=>x.quote && parts(x.anchor).some(p=>p.cfi===e.detail.value))
       if(item) this.edit(item)
     })
     view.addEventListener('load',({detail:{doc,index}})=>this.watch(doc,index))
@@ -38,19 +73,10 @@ export class Marks {
       return
     }
     const range=sel.getRangeAt(0).cloneRange()
-    let anchor
+    let data
     if(this.r.pdf) {
-      const page=range.startContainer.parentElement?.closest('.textLayer')
-      if (!page?.contains(range.commonAncestorContainer)){
-        this.clear(false)
-        return
-      }
-      const number=Number(page.parentElement.dataset.page)
-      const box=page.getBoundingClientRect()
-      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0).map(r=>[
-        rnd((r.x-box.x)/box.width),rnd((r.y-box.y)/box.height),rnd(r.width/box.width),rnd(r.height/box.height)])
-      if (!rects.length) return
-      anchor={page:number,rects,label:'第 '+number+' 頁'}
+      data=pdfSelection(range)
+      if(!data)return this.clear(false)
     } else {
       // A browser's "select paragraph" can end at element offsets. Use text offsets for EPUB CFI.
       if (range.startContainer.nodeType===1 || range.endContainer.nodeType===1) {
@@ -60,26 +86,73 @@ export class Marks {
         if(first && range.startContainer.nodeType===1) range.setStart(first,0)
         if(last && range.endContainer.nodeType===1) range.setEnd(last,last.length)
       }
-      anchor={cfi:this.r.view.getCFI(index,range),label:this.r.label}
+      data={anchor:{cfi:this.r.view.getCFI(index,range),label:this.r.label},quote:sel.toString().trim()}
     }
-    this.selected={anchor,quote:sel.toString().trim(),doc}
-    $('selection').hidden=false
+    this.selected={...data,doc}
+    this.pending=null
+    $('clipError').hidden=true
+    $('extendMark').hidden=this.r.pdf?parts(data.anchor).at(-1).page>=this.r.doc.numPages:
+      !this.r.view.isFixedLayout&&!this.r.options.flow&&!!this.r.view.renderer.atEnd
+    const menu=$('selection')
+    menu.hidden=false
+    const box=range.getBoundingClientRect()
+    const offset=doc.defaultView?.frameElement?.getBoundingClientRect().top||0
+    const top=$('stage').getBoundingClientRect().top+8
+    const above=box.bottom+offset>innerHeight-85-menu.offsetHeight&&box.top+offset>top+menu.offsetHeight+10
+    menu.style.top=above?top+'px':''
+    menu.style.bottom=above?'auto':''
+    this.updateCarry()
   }
   clear(unselect=true) {
     if(unselect) this.selected?.doc.getSelection()?.removeAllRanges()
     this.selected=null
     this.pending=null
     $('selection').hidden=true
+    this.updateCarry()
+  }
+  updateCarry(){
+    if(!this.carry.length)return
+    $('finishCarry').hidden=!!this.selected
+    $('carryStatus').textContent=this.selected?'將合併 '+(this.carry.length+1)+' 段':
+      '已保留 '+this.carry.length+' 段，請繼續選字'
+  }
+  resetCarry(){
+    this.carry=[]
+    $('carry').hidden=true
+    $('mark').textContent='畫線摘錄'
+  }
+  collect(){
+    const current=this.pending||this.selected
+    const list=current?[...this.carry,current]:this.carry
+    if(!list.length)return
+    const data=combine(list)
+    const positions=parts(data.anchor)
+    const message=data.quote.length>5000?'單次摘錄請選取 5000 字以內':
+      positions.length>64||positions.some(x=>x.rects?.length>350)?'選取範圍太多，請分次畫線':''
+    if(!message)return data
+    $('clipError').textContent=message
+    $('clipError').hidden=false
+  }
+  async extend(){
+    const current=this.pending||this.selected
+    if(!current||this.r.turning||!this.collect())return
+    // Snapshot only serializable data. A page turn can unload the entire frame.
+    this.carry.push({anchor:current.anchor,quote:current.quote})
+    this.clear()
+    if($('reader').classList.contains('immersed'))focusMode(this.r,false)
+    $('carry').hidden=false
+    $('mark').textContent='合併畫線'
+    if(this.r.pdf)await this.r.drawPDF(parts(current.anchor).at(-1).page+1)
+    else await this.r.turn(1)
   }
   async take(edit,id='yellow') {
-    const data=this.pending||this.selected
-    if(!data) return
-    if(data.quote.length>5000) return toast('單次摘錄請選取 5000 字以內')
+    const data=this.collect()
+    if(!data)return
+    this.resetCarry()
     this.clear()
     this.r.textMode?.(false)
     const a=data.anchor
-    const old=this.items.find(m=>m.quote===data.quote && (a.cfi?a.cfi===m.anchor.cfi:
-      a.page===m.anchor.page&&JSON.stringify(a.rects)===JSON.stringify(m.anchor.rects)))
+    const old=this.items.find(m=>m.quote===data.quote&&sameLocation(a,m.anchor))
     a.color=id
     const item=old || {id:crypto.randomUUID(),revision:0,anchor:data.anchor,quote:data.quote,note:''}
     if(edit || old) return this.edit(item)
@@ -122,8 +195,10 @@ export class Marks {
     if(this.r.pdf) {
       for(const layer of $('stage').querySelectorAll('.ink')){
         layer.replaceChildren()
-        for(const m of this.items.filter(m=>m.anchor.page===Number(layer.parentElement.dataset.page))) {
-          for(const [x,y,w,h] of m.anchor.rects) {
+        const page=Number(layer.parentElement.dataset.page)
+        for(const m of this.items)for(const part of parts(m.anchor)){
+          if(part.page!==page)continue
+          for(const [x,y,w,h] of part.rects) {
             const rect=el('i')
             rect.dataset.mark=m.id
             rect.style.setProperty('--swatch',color(m.anchor.color))
@@ -133,7 +208,8 @@ export class Marks {
         }
       }
     } else for (const m of this.items) {
-      if(m.quote) this.r.view.addAnnotation({value:m.anchor.cfi,color:m.anchor.color}).catch(e=>console.warn(e.message))
+      if(m.quote) for(const {cfi} of parts(m.anchor))
+        this.r.view.addAnnotation({value:cfi,color:m.anchor.color}).catch(e=>console.warn(e.message))
     }
   }
   edit(item,message='') {
@@ -176,7 +252,7 @@ export class Marks {
         button('取消',()=>this.edit(item)),button('確定刪除',async()=>{
           await api(this.endpoint,{method:'DELETE',body:JSON.stringify({id:item.id,revision:item.revision})})
           this.items=this.items.filter(m=>m.id!==item.id)
-          if(item.quote && this.r.view) await this.r.view.deleteAnnotation({value:item.anchor.cfi})
+          if(item.quote&&this.r.view)for(const {cfi} of parts(item.anchor))await this.r.view.deleteAnnotation({value:cfi})
           this.redraw()
           await this.list()
         },'danger'))
@@ -189,7 +265,7 @@ export class Marks {
     const latest=await api(this.endpoint)
     if (this.controller.signal.aborted) return
     if (this.r.view) for (const old of this.items)
-      if(old.quote && !latest.some(m=>m.id===old.id)) await this.r.view.deleteAnnotation({value:old.anchor.cfi})
+      if(old.quote&&!latest.some(m=>m.id===old.id))for(const {cfi} of parts(old.anchor))await this.r.view.deleteAnnotation({value:cfi})
     this.items=latest
     this.redraw()
     const add=button('＋ 本頁筆記',()=>{
@@ -226,7 +302,7 @@ export class Marks {
     const text=['# '+book.title,book.author,...this.items.slice().reverse().map(m=>[
       '## '+(m.anchor.kind==='bookmark'?'書籤 · ':'')+m.anchor.label,
       [m.quote?colorName(m.anchor.color||'yellow'):'',...tagsOf(m.anchor.tags).map(t=>'#'+t)].filter(Boolean).join(' '),m.quote?'> '+m.quote.replaceAll('\n','\n> '):'',m.note,
-      m.anchor.cfi?'位置　`'+m.anchor.cfi+'`':''
+      m.anchor.cfi?parts(m.anchor).map(a=>'位置　`'+a.cfi+'`').join('\n'):''
     ].filter(Boolean).join('\n\n'))].join('\n\n')
     const a=el('a')
     a.href=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}))
@@ -234,5 +310,5 @@ export class Marks {
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),5000)
   }
-  destroy() { this.controller.abort();this.clear() }
+  destroy() { this.controller.abort();this.resetCarry();this.clear() }
 }

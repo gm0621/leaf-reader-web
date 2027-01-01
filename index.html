@@ -74,7 +74,7 @@
 </svg>
 <header class="nav wrap">
   <div class="brand"><img src="./icon-180.png" width="48" height="48" alt=""><div>吉米書房<small>GIMMY BOOKS</small></div>
-    <button id="version" title="檢查吉米書房更新"><b>v1.5.0</b><span>檢查更新</span></button>
+    <button id="version" title="檢查吉米書房更新"><b>v1.5.1</b><span>檢查更新</span></button>
   </div>
   <div class="navActions">
     <button id="refresh" title="更新書架" aria-label="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
@@ -238,8 +238,9 @@
   </header>
   <div id="stage"></div>
   <button id="focusMeter" aria-label="顯示工具列" hidden></button>
-  <div id="selection" hidden><div id="swatches"></div><button id="mark">畫線摘錄</button><button id="annotate">加筆記</button></div>
+  <div id="selection" hidden><div id="swatches"></div><button id="mark">畫線摘錄</button><button id="annotate">加筆記</button><button id="extendMark" title="保留選字並翻到下一頁">跨頁</button><small id="clipError" role="alert" hidden></small></div>
   <div class="bar bottom">
+    <div id="carry" hidden><span id="carryStatus" role="status"></span><button id="finishCarry">畫線</button><button id="cancelCarry">取消跨頁</button></div>
     <button id="prev" aria-label="上一頁"><svg><use href="#left"/></svg></button>
     <input id="seek" type="range" min="0" max="1000" value="0" aria-label="閱讀進度">
     <button id="jumpPDF" aria-label="跳至指定頁碼" hidden>跳頁</button>

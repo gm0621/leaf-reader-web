@@ -1,10 +1,13 @@
 /* Tools stay outside the page canvas, preserving the book's own text layer. */
 body[data-scene] #reader:is(.dark,:not(.dark)){background:var(--sheet);color:var(--type)}
 body[data-scene] #reader:not(.dark) #stage.pdf{background:var(--sheet)}
+#reader.dark{color-scheme:dark}
+#reader .bottom[dir=rtl] :is(#prev,#next) svg{transform:scaleX(-1)}
+#reader .bottom #page{direction:ltr}
 #reader.dark .bar{color:var(--type);background:var(--sheet)}
 .readingTools{display:flex;align-items:center}
 #textMode{font-size:14px;white-space:nowrap}
-#textMode[aria-pressed=true]{background:var(--action);color:white}
+#textMode[aria-pressed=true]{background:var(--action);color:var(--on-action,white)}
 #bookmark[aria-pressed=true] svg{fill:currentColor;color:var(--tab)}
 #reader .bar button{padding-inline:10px}
 #reader .bar #jumpPDF{font-size:13px;border:1px solid var(--line);padding:5px 9px;min-height:34px}
@@ -18,6 +21,14 @@ body[data-scene] #reader:not(.dark) #stage.pdf{background:var(--sheet)}
 .findSpot{position:absolute;pointer-events:none;outline:2px solid #c97b18}
 body:has(#selection:not([hidden])) #toast{visibility:hidden}
 #selection{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;max-width:96vw;border:1px solid #ffffff32}
+#carry{width:100%;display:flex;align-items:center;gap:4px;font-size:14px}
+#carryStatus{flex:1;min-width:0;line-height:1.4}
+#reader .bottom:has(#carry:not([hidden])){direction:ltr}
+.bottom:has(#carry:not([hidden]))>:not(#carry){display:none}
+#carry #finishCarry{background:var(--action);color:var(--on-action,white)}
+#selection button{font-size:14px;padding-inline:9px}
+#selection #clipError{flex-basis:100%;text-align:center;padding:0 4px 6px;color:#ffdf96}
+#selection:has(#clipError:not([hidden])){width:min(90vw,470px);flex-wrap:wrap}
 #selection #mark{color:#ffdf96}
 .swatches{display:flex;gap:3px;align-items:center}
 .swatches button{position:relative;width:39px;height:41px;min-height:40px;padding:0}
@@ -70,7 +81,7 @@ body[data-scene] :is(.clipCard,.note) blockquote{border-left:3px solid var(--swa
   #dialog:has(.readingPrefs){padding:14px}
   .readingPrefs{gap:12px}
   .readingPrefs button{font-size:13px}
-  #selection{width:235px;padding:4px}
+  #selection,#selection:has(#clipError:not([hidden])){width:min(252px,96vw);padding:4px}
   #selection .swatches{flex-basis:100%;justify-content:center}
 }
 @media(max-width:360px){

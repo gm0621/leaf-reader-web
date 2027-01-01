@@ -1,11 +1,11 @@
-const release = '1.5.0'
+const release = '1.5.1'
 self.addEventListener('message',e=>{
   if(e.data?.type==='version')e.ports[0]?.postMessage(release)
   if(e.data?.type==='activate'&&e.data.version===release)e.waitUntil(self.skipWaiting())
 })
 const scope = self.registration.scope
 const prefix = 'leaf['+scope+']-'
-const key = prefix+'29766479e973'
+const key = prefix+'5ac14bafde03'
 const assets = ["/","/app.js","/archive.js","/center.css","/center.js","/classify.js","/collections.js","/colors.js","/common.js","/device-login.js","/drive.js","/find.js","/foliate/epub.js","/foliate/epubcfi.js","/foliate/fixed-layout.js","/foliate/mobi.js","/foliate/overlayer.js","/foliate/paginator.js","/foliate/progress.js","/foliate/search.js","/foliate/text-walker.js","/foliate/tts.js","/foliate/vendor/fflate.js","/foliate/vendor/zip.js","/foliate/view.js","/icon-180.png","/icon-192.png","/icon-512.png","/import.js","/index.html","/install.js","/journal.js","/library-model.js","/library.css","/loans.css","/loans.js","/manifest.webmanifest","/marks.js","/ocean.webp","/offline.js","/organizer.js","/pdf-view.js","/pdf/pdf.min.mjs","/pdf/pdf.worker.min.mjs","/qr.mjs","/reader.js","/reading.css","/reading.js","/release.js","/rooms.css","/rooms.js","/samples/echo.mobi","/samples/night.epub","/samples/tide.pdf","/sources.js","/study.js","/style.css","/train.webp","/transfer.js","/update.js","/vault.js","/web-library.js","/whale.webp"].map(path=>new URL('.'+path,scope).href)
 // Only public PDF.js fonts, codecs and CMaps. They are shared across updates
 // when the library assets have identical content.

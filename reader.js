@@ -1,6 +1,6 @@
 import { $, el, button, dialog, closeDialog, toast, safe, api, path, put, flatten, openPDF, percent, web } from './common.js'
 
-import { preferences,paint,persist,gestures,setDirection,keepAwake,settings,focusMode } from './reading.js'
+import { preferences,paint,persist,gestures,setDirection,updatePaging,keepAwake,settings,focusMode } from './reading.js'
 import { findText } from './find.js'
 import { PDFView } from './pdf-view.js'
 import { ReadingClock } from './journal.js'
@@ -64,7 +64,12 @@ export async function read(book,refresh,{clip,edit,finish,loan}={}) {
       r.doc=doc;r.lib=pdf;r.marks.watch(document)
       r.pdfView=new PDFView(r)
       gestures(r,stage)
+      const prefs=doc.getViewerPreferences().catch(()=>null)
       await r.drawPDF(anchor?.page||fresh.position?.page||1)
+      const viewer=await prefs
+      if(current!==r)return
+      r.pdfRTL=(viewer?.get?.('Direction')??viewer?.Direction)==='R2L'
+      updatePaging(r)
     } else await r.openText(file,anchor?.cfi)
     if (current!==r) return
     r.ready=true
@@ -92,7 +97,7 @@ class Reader {
     this.zoom=1
     this.label='開頭'
     this.ready=false
-    this.options=preferences()
+    this.options=preferences(book.id)
     $('reader').classList.remove('immersed')
     $('focusMeter').hidden=true
     $('reader').hidden=false
@@ -183,6 +188,7 @@ class Reader {
     })
     view.addEventListener('relocate',({detail:d})=>{
       if (current!==this||view!==this.view) return
+      updatePaging(this,d.range?.startContainer.ownerDocument??view.renderer.getContents()[0]?.doc)
       const i=d.section?.current??0, n=d.section?.total||view.book.sections.length
       let cfi=d.cfi
       if(d.range) {
@@ -268,6 +274,7 @@ class Reader {
       paint(this)
     }
   }
+  turnSide(side){return this.turn(this.rtl?-side:side)}
   async turn(d) {
     if(!this.ready) return
     this.marks.clear()
@@ -318,6 +325,12 @@ class Reader {
     await this.saving
   }
   async close(force=false) {
+    if(!force&&this.marks?.carry?.length){
+      dialog('跨頁摘錄尚未儲存',el('p','離開會捨棄剛剛選取的段落。'),
+        button('繼續選字',closeDialog,'primary'),
+        button('捨棄並離開',async()=>{closeDialog();this.marks.resetCarry();await this.close()},'danger'))
+      return
+    }
     clearTimeout(this.timer)
     this.clock?.pause(Date.now())
     if(!force && this.ready) {
@@ -355,7 +368,7 @@ function key(e) {
     if(!$('focusMeter').hidden)focusMode(current,false)
     else safe(()=>current.close())()
   }
-  if (['ArrowLeft','ArrowRight'].includes(e.key)) {e.preventDefault();safe(()=>current.turn(e.key==='ArrowLeft'?-1:1))()}
+  if (['ArrowLeft','ArrowRight'].includes(e.key)) {e.preventDefault();safe(()=>current.turnSide(e.key==='ArrowLeft'?-1:1))()}
 }
 window.addEventListener('keydown',key)
 let resize

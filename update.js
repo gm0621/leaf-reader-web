@@ -5,19 +5,20 @@ const current=$('version').querySelector('b').textContent.slice(1)
 
 function history(){
   const section=el('section',null,'releaseNotes')
-  section.append(el('h3','更新紀錄'),el('b','v1.5.0　無限書庫'))
+  section.append(el('h3','更新紀錄'),el('b','v1.5.1　夜間閱讀與跨頁畫線'))
   const list=el('ul')
   for(const line of [
-    '在「我的 → 來源與空間」將 NAS 配對到原有的 Google Drive 書房。',
-    '更新書架會掃描 NAS 子目錄，只重讀新增或變動的書檔。',
-    '相同內容只留一張書卡，同書不同格式保留各自進度。',
-    '依 Google Drive、NAS、雙來源或已下載篩選。',
-    '查看各來源用量，空間剩一成時提醒。',
-    '優先開啟本機快取。相同版本在雲端無法讀取時改由 NAS 提供。'
+    '修正深色場景裡，夜間書頁出現白底淺字的問題。',
+    '翻頁會依書籍排版和閱讀方向自動調整。',
+    '點按、滑動、左右方向鍵及進度條使用同一個方向。',
+    '可在設定為個別書籍指定翻頁方向，儲存在這台裝置。',
+    '選字後按「跨頁」保留並翻頁，繼續選字再按「合併畫線」。',
+    '跨頁摘錄共用一則筆記，可一起改色、加標籤與匯出。'
   ])list.append(el('li',line))
   const older=el('details')
   older.append(el('summary','過去版本'))
   for(const [version,description] of [
+    ['1.5.0','無限書庫、雙來源篩選、增量掃描及容量提醒'],
     ['1.4.1','滑動與兩側翻頁、借閱頁快取相容性'],
     ['1.4.0','好友借閱、連結分享、LINE 與 QR Code、私人裝置自動登入'],
     ['1.3.0','私人藏書備份與還原、版本整理、書籍資訊、健檢、智慧書單和套書雜誌'],

@@ -9,9 +9,12 @@ const fonts=['"Songti TC","Noto Serif TC",serif','"PingFang TC","Noto Sans TC",s
 const directions=['','horizontal-tb','vertical-rl']
 const defaults={paper:1,font:0,line:1.9,para:1,space:1,dir:0,flow:0,pdfFlow:0,fit:0,wake:false}
 const margins=[9,18,32]
-export function preferences(){
-  const options={...defaults}
+const turnKey=id=>key+':turn:'+id
+export function preferences(id){
+  const options={...defaults,turn:0}
   try{
+    const mode=Number(localStorage.getItem(turnKey(id)))
+    if(mode===1||mode===2)options.turn=mode
     const saved=JSON.parse(localStorage.getItem(key))
     if(saved){
       for(const [k,max] of Object.entries({paper:4,font:2,space:2,dir:2,flow:1,pdfFlow:1,fit:1}))
@@ -31,6 +34,7 @@ export function paint(r){
   root.style.setProperty('--sheet',background)
   root.style.setProperty('--type',ink)
   $('theme').setAttribute('aria-pressed',String(r.night))
+  updatePaging(r)
   if(!r.view||r.view.isFixedLayout)return
   r.syncPageInput?.()
   const renderer=r.view.renderer
@@ -38,13 +42,46 @@ export function paint(r){
   const gap=o.dir===2?[1,2,4][o.space]:[4,8,12][o.space]
   const attrs={margin:margins[o.space]+'px',gap:gap+'%',flow:o.flow?'scrolled':'paginated'}
   for(const [name,value] of Object.entries(attrs))if(renderer.getAttribute(name)!==value)renderer.setAttribute(name,value)
+  // Give the embedded page its own opaque paper. A transparent, light-only
+  // document in a dark iframe can otherwise be composited against white.
   renderer.setStyles(`
-    html,body {font-size:${r.font}px!important;color:${ink}!important;background:transparent!important}
-    body {font-family:${fonts[o.font]}!important}
+    html:root {color-scheme:${r.night?'dark':'light'}!important;--theme-bg-color:${background}!important;background:${background}!important}
+    html,body {font-size:${r.font}px!important;color:${ink}!important}
+    body {background:transparent!important;font-family:${fonts[o.font]}!important}
     p,li,blockquote {line-height:${o.line}!important;overflow-wrap:anywhere}
     p {margin-block:${o.para}em!important}
     img,svg {max-width:100%}
-    ${r.night?'body * {color:inherit!important;background-color:transparent!important}':''}`)
+    ${r.night?`@layer reader-night {
+      :root, body, body :not(svg,svg *) {color:${ink}!important;-webkit-text-fill-color:currentColor!important}
+      body, body :not(svg,svg *) {background-color:transparent!important}
+      ::selection {color:#171b23!important;background-color:#ffda84!important}
+    }`:''}`)
+}
+// Physical controls follow the page progression. Keep logical next/previous
+// and chapter order independent of the side that the reader taps.
+function autoRTL(r,dir){
+  if(r.pdf)return !!r.pdfRTL
+  if(!r.view?.isFixedLayout){
+    if(dir===2)return true
+    if(dir===1)return !!r.textRTL
+    if(r.vertical)return r.vertical.endsWith('-rl')
+  }
+  const order=r.view?.book?.dir
+  return order==='rtl'||(order!=='ltr'&&!!r.textRTL)
+}
+function turnsRTL(r,o){
+  return o.turn===0?autoRTL(r,o.dir):o.turn===2
+}
+export function updatePaging(r,doc){
+  if(doc?.body&&doc.defaultView&&!r.view?.isFixedLayout){
+    const style=doc.defaultView.getComputedStyle(doc.body)
+    r.textRTL=style.direction==='rtl'
+    r.vertical=style.writingMode.startsWith('vertical-')?style.writingMode:''
+  }
+  const rtl=turnsRTL(r,r.options)
+  if(r.rtl===rtl)return
+  r.rtl=rtl
+  $('seek').parentElement.dir=rtl?'rtl':'ltr'
 }
 export function setDirection(r,doc){
   const mode=directions[r.options.dir]
@@ -68,19 +105,28 @@ export async function keepAwake(r,warn=false){
 }
 export function persist(r){
   try{
-    localStorage.setItem(key,JSON.stringify(r.options))
+    const {turn,...shared}=r.options
+    localStorage.setItem(key,JSON.stringify(shared))
+    if(turn) localStorage.setItem(turnKey(r.book.id),String(turn))
+    else localStorage.removeItem(turnKey(r.book.id))
     localStorage.setItem('leaf-night',r.options.paper>=3?'1':'0')
     localStorage.setItem('leaf-font',String(r.font))
   }catch{toast('無法記住這台裝置的設定')}
 }
 export function settings(r){
   const box=el('div',null,'readingPrefs'),o={...r.options,size:r.font}
+  const tip=el('small')
+  tip.setAttribute('aria-live','polite')
+  const explain=()=>{
+    tip.textContent=turnsRTL(r,o)?'點左側或向右滑到下一頁，點右側或向左滑回上一頁。':'點右側或向左滑到下一頁，點左側或向右滑回上一頁。'
+  }
   const field=(title,name,labels)=>{
     const section=el('fieldset',null,'pref-'+name)
     section.append(el('legend',title))
     for(const [i,label] of labels.entries()){
       const b=button(label,()=>{
         o[name]=i
+        explain()
         for(const opt of section.querySelectorAll('button'))opt.setAttribute('aria-pressed',String(opt===b))
       })
       b.setAttribute('aria-pressed',String(i===o[name]))
@@ -115,12 +161,15 @@ export function settings(r){
     field('排版方向','dir',['原書','橫排','直排'])
     field('翻閱方式','flow',['左右翻頁','連續捲動'])
   }else box.append(el('small','固定版面電子書保留原書排版，可用 − 和 ＋ 縮放。'))
+  field('本書翻頁方向','turn',['自動','由左往右','由右往左'])
+  explain()
+  box.append(tip)
   const wake=el('input'),line=el('label',null,'wake')
   wake.type='checkbox'
   wake.checked=o.wake
   wake.disabled=!navigator.wakeLock?.request
   line.append(wake,el('span',wake.disabled?'瀏覽器不支援螢幕常亮':'閱讀時保持螢幕常亮'))
-  box.append(line,el('small','點右側或往左滑到下一頁，點左側或往右滑回上一頁。點中央隱藏工具列。滑動翻頁請選翻頁模式，放大時可拖曳。'))
+  box.append(line,el('small','翻頁方向只記在這台裝置。點中央隱藏工具列。左右滑動限翻頁模式，放大時可拖曳。'))
   const apply=button('套用設定',async()=>{
     const reopen=r.view&&!r.view.isFixedLayout&&o.dir!==r.options.dir
     const {size,...changes}=o
@@ -229,11 +278,10 @@ export function gestures(r,host){
     setTimeout(safe(async()=>{
       if(ignored()||e.defaultPrevented||!$('selection').hidden)return
       if(x>1/3&&x<2/3)focusMode(r,$('focusMeter').hidden)
-      else if(!panning())await r.turn(x<.5?-1:1)
+      else if(!panning())await r.turnSide(x<.5?-1:1)
     }),0)
   },opts)
-  // Use the same physical direction for all paginated books, even vertical
-  // text. Intercept the renderer's snap so a single swipe can turn only once.
+  // Intercept the renderer's snap so a single swipe can turn only once.
   const capture={...opts,capture:true,passive:true}
   const textPages=()=>!r.pdf&&!r.view?.isFixedLayout&&!r.options.flow
   const paged=()=>r.pdf?!r.options.pdfFlow:r.view?.isFixedLayout||textPages()
@@ -257,7 +305,7 @@ export function gestures(r,host){
     const dx=t.clientX-from.clientX,dy=t.clientY-from.clientY
     if(Math.abs(dx)>=Math.max(30,Math.min(58,stage.clientWidth*.09))&&Math.abs(dx)>Math.abs(dy)*1.5){
       skip=Date.now()+320
-      await r.turn(dx<0?1:-1)
+      await r.turnSide(dx<0?1:-1)
     }
   }),capture)
 }
