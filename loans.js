@@ -72,6 +72,7 @@ function recall(item){
 }
 function share(item,warning){
   const link=new URL('./borrow.html',location.href)
+  link.searchParams.set('v',$('version').querySelector('b').textContent.slice(1))
   link.hash=item.token
   const url=link.href
   const field=el('input'),status=el('p',warning||'')

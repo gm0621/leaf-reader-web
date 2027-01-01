@@ -28,41 +28,42 @@ export class Marks {
     view.addEventListener('load',({detail:{doc,index}})=>this.watch(doc,index))
   }
   watch(doc,index) {
-    doc.addEventListener('selectionchange',()=>{
-      if ($('dialog').open) return
-      const sel=doc.getSelection()
-      if (!sel?.rangeCount || sel.isCollapsed || !sel.toString().trim()) {
-        if (this.selected?.doc===doc) this.clear(false)
+    doc.addEventListener('selectionchange',()=>this.readSelection(doc,index),{signal:this.controller.signal})
+  }
+  readSelection(doc,index) {
+    if ($('dialog').open) return
+    const sel=doc.getSelection()
+    if (!sel?.rangeCount || sel.isCollapsed || !sel.toString().trim()) {
+      if (this.selected?.doc===doc) this.clear(false)
+      return
+    }
+    const range=sel.getRangeAt(0).cloneRange()
+    let anchor
+    if(this.r.pdf) {
+      const page=range.startContainer.parentElement?.closest('.textLayer')
+      if (!page?.contains(range.commonAncestorContainer)){
+        this.clear(false)
         return
       }
-      const range=sel.getRangeAt(0).cloneRange()
-      let anchor
-      if(this.r.pdf) {
-        const page=range.startContainer.parentElement?.closest('.textLayer')
-        if (!page?.contains(range.commonAncestorContainer)){
-          this.clear(false)
-          return
-        }
-        const number=Number(page.parentElement.dataset.page)
-        const box=page.getBoundingClientRect()
-        const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0).map(r=>[
-          rnd((r.x-box.x)/box.width),rnd((r.y-box.y)/box.height),rnd(r.width/box.width),rnd(r.height/box.height)])
-        if (!rects.length) return
-        anchor={page:number,rects,label:'第 '+number+' 頁'}
-      } else {
-        // A browser's "select paragraph" can end at element offsets. Use text offsets for EPUB CFI.
-        if (range.startContainer.nodeType===1 || range.endContainer.nodeType===1) {
-          const it=doc.createTreeWalker(range.commonAncestorContainer,4)
-          let first,last,n
-          while((n=it.nextNode())) if(n.length && range.intersectsNode(n)) { first??=n;last=n }
-          if(first && range.startContainer.nodeType===1) range.setStart(first,0)
-          if(last && range.endContainer.nodeType===1) range.setEnd(last,last.length)
-        }
-        anchor={cfi:this.r.view.getCFI(index,range),label:this.r.label}
+      const number=Number(page.parentElement.dataset.page)
+      const box=page.getBoundingClientRect()
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0).map(r=>[
+        rnd((r.x-box.x)/box.width),rnd((r.y-box.y)/box.height),rnd(r.width/box.width),rnd(r.height/box.height)])
+      if (!rects.length) return
+      anchor={page:number,rects,label:'第 '+number+' 頁'}
+    } else {
+      // A browser's "select paragraph" can end at element offsets. Use text offsets for EPUB CFI.
+      if (range.startContainer.nodeType===1 || range.endContainer.nodeType===1) {
+        const it=doc.createTreeWalker(range.commonAncestorContainer,4)
+        let first,last,n
+        while((n=it.nextNode())) if(n.length && range.intersectsNode(n)) { first??=n;last=n }
+        if(first && range.startContainer.nodeType===1) range.setStart(first,0)
+        if(last && range.endContainer.nodeType===1) range.setEnd(last,last.length)
       }
-      this.selected={anchor,quote:sel.toString().trim(),doc}
-      $('selection').hidden=false
-    },{signal:this.controller.signal})
+      anchor={cfi:this.r.view.getCFI(index,range),label:this.r.label}
+    }
+    this.selected={anchor,quote:sel.toString().trim(),doc}
+    $('selection').hidden=false
   }
   clear(unselect=true) {
     if(unselect) this.selected?.doc.getSelection()?.removeAllRanges()
@@ -75,6 +76,7 @@ export class Marks {
     if(!data) return
     if(data.quote.length>5000) return toast('單次摘錄請選取 5000 字以內')
     this.clear()
+    this.r.textMode?.(false)
     const a=data.anchor
     const old=this.items.find(m=>m.quote===data.quote && (a.cfi?a.cfi===m.anchor.cfi:
       a.page===m.anchor.page&&JSON.stringify(a.rects)===JSON.stringify(m.anchor.rects)))

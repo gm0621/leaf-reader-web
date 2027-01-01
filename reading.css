@@ -3,6 +3,8 @@ body[data-scene] #reader:is(.dark,:not(.dark)){background:var(--sheet);color:var
 body[data-scene] #reader:not(.dark) #stage.pdf{background:var(--sheet)}
 #reader.dark .bar{color:var(--type);background:var(--sheet)}
 .readingTools{display:flex;align-items:center}
+#textMode{font-size:14px;white-space:nowrap}
+#textMode[aria-pressed=true]{background:var(--action);color:white}
 #bookmark[aria-pressed=true] svg{fill:currentColor;color:var(--tab)}
 #reader .bar button{padding-inline:10px}
 #reader .bar #jumpPDF{font-size:13px;border:1px solid var(--line);padding:5px 9px;min-height:34px}
@@ -75,4 +77,8 @@ body[data-scene] :is(.clipCard,.note) blockquote{border-left:3px solid var(--swa
   #reader .readingTools button{padding-inline:1px;gap:4px}
   #reader .readingTools svg{width:17px}
   .readingPrefs button{padding-inline:1px;font-size:12px}
+}
+
+@media(max-width:380px){
+  #reader .readingTools:has(#textMode) button:after{display:none}
 }

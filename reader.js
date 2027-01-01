@@ -259,6 +259,7 @@ class Reader {
       await this.drawPDF(this.page)
     } else if (this.view.isFixedLayout) {
       this.zoom=clamp(this.zoom+delta*.25,1,4)
+      this.syncPageInput?.()
       this.view.renderer.dataset.magnification=String(this.zoom)
       this.view.renderer.setAttribute('zoom','fit-page')
     } else {

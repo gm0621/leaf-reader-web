@@ -32,6 +32,7 @@ export function paint(r){
   root.style.setProperty('--type',ink)
   $('theme').setAttribute('aria-pressed',String(r.night))
   if(!r.view||r.view.isFixedLayout)return
+  r.syncPageInput?.()
   const renderer=r.view.renderer
   // Foliate derives vertical gutter width from the viewport height.
   const gap=o.dir===2?[1,2,4][o.space]:[4,8,12][o.space]
@@ -119,7 +120,7 @@ export function settings(r){
   wake.checked=o.wake
   wake.disabled=!navigator.wakeLock?.request
   line.append(wake,el('span',wake.disabled?'瀏覽器不支援螢幕常亮':'閱讀時保持螢幕常亮'))
-  box.append(line,el('small','設定保存在這台裝置。點中央隱藏工具列，點左右兩側翻頁。'))
+  box.append(line,el('small','點右側或往左滑到下一頁，點左側或往右滑回上一頁。點中央隱藏工具列。滑動翻頁請選翻頁模式，放大時可拖曳。'))
   const apply=button('套用設定',async()=>{
     const reopen=r.view&&!r.view.isFixedLayout&&o.dir!==r.options.dir
     const {size,...changes}=o
@@ -144,39 +145,119 @@ export function focusMode(r,hide){
   $('focusMeter').textContent=$('page').textContent
   if(!hide)$('appearance').focus({preventScroll:true})
 }
+// Some WebKit versions silence even parent-installed listeners inside a
+// script-disabled chapter. Keep the sandbox, handle paging on the outer stage
+// and let the reader switch to native selection when annotating.
+function pageInput(r,doc){
+  if(!doc.defaultView?.frameElement)return
+  let delivered=false
+  const signal=()=>{delivered=true}
+  doc.addEventListener('reader-input',signal,{once:true})
+  doc.dispatchEvent(new Event('reader-input'))
+  doc.removeEventListener('reader-input',signal)
+  if(delivered)return
+  if(!r.syncPageInput){
+    const toggle=button('選字',()=>r.textMode(!r.selecting))
+    toggle.id='textMode'
+    toggle.title='切換選字與翻頁'
+    if(!r.loan)$('notes').before(toggle)
+    let timer
+    r.syncPageInput=extra=>{
+      const enabled=r.selecting||r.zoom>1||(!r.view.isFixedLayout&&r.options.flow)
+      for(const page of [...r.view.renderer.getContents(),{doc:extra}]){
+        const frame=page.doc?.defaultView?.frameElement
+        if(frame)frame.style.pointerEvents=enabled?'':'none'
+      }
+      toggle.textContent=r.selecting?'完成':'選字'
+      toggle.setAttribute('aria-pressed',String(!!r.selecting))
+    }
+    r.textMode=on=>{
+      clearInterval(timer)
+      r.selecting=on
+      if(!on)r.marks.clear()
+      else{
+        focusMode(r,false)
+        toast('長按或拖曳選字，按「完成」回到翻頁')
+        let previous
+        timer=setInterval(()=>{
+          if(document.hidden||!r.ready||$('dialog').open)return
+          for(const {doc,index} of r.view.renderer.getContents()){
+            const sel=doc?.getSelection()
+            if(!sel||sel.isCollapsed)continue
+            const signature=[sel.anchorNode,sel.anchorOffset,sel.focusNode,sel.focusOffset]
+            if(!previous||signature.some((v,i)=>v!==previous[i])){
+              r.marks.readSelection(doc,index)
+              previous=signature
+            }
+            return
+          }
+          if(previous){previous=null;r.marks.clear(false)}
+        },150)
+      }
+      r.syncPageInput()
+    }
+    r.events.signal.addEventListener('abort',()=>{clearInterval(timer);toggle.remove()},{once:true})
+  }
+  r.syncPageInput(doc)
+}
 export function gestures(r,host){
   const stage=$('stage'),opts={signal:r.events.signal},frame=host!==stage
-  let start,skip=0
-  const ignored=()=>!r.ready||$('dialog').open||r.marks?.selected||r.events.signal.aborted
+  if(frame)pageInput(r,host)
+  let start,skip=0,hold
+  r.events.signal.addEventListener('abort',()=>clearTimeout(hold),{once:true})
+  const control=e=>e.target.closest?.('a,button,input,select,textarea,audio,video')
+  const selected=()=> (frame?host:document).getSelection()?.isCollapsed===false
+  const panning=()=>r.zoom>1||window.visualViewport?.scale>1||stage.scrollWidth>stage.clientWidth+2
+  const ignored=()=>!r.ready||r.selecting||$('dialog').open||r.marks?.selected||r.events.signal.aborted
   host.addEventListener('pointerdown',e=>{
+    if(!frame&&r.textMode&&!r.selecting&&!r.loan&&e.isPrimary&&e.pointerType==='touch'&&!panning()&&!ignored()&&!r.options.flow){
+      clearTimeout(hold)
+      hold=setTimeout(()=>{if(!ignored()){skip=Date.now()+500;r.textMode(true)}},520)
+    }
     start={x:e.screenX,y:e.screenY,time:Date.now(),selected:!!r.marks?.selected}
   },opts)
+  for(const type of ['pointerup','pointercancel','pointerleave'])host.addEventListener(type,()=>clearTimeout(hold),opts)
+  host.addEventListener('pointermove',e=>{
+    if(start&&Math.hypot(e.screenX-start.x,e.screenY-start.y)>10)clearTimeout(hold)
+  },opts)
   host.addEventListener('click',e=>{
-    if(ignored()||e.target.closest?.('a,button,input,select,textarea,audio,video')||Date.now()<skip)return
+    if(ignored()||control(e)||selected()||Date.now()<skip)return
     if(start&&(start.selected||Date.now()-start.time>480||Math.hypot(e.screenX-start.x,e.screenY-start.y)>10))return
     const bounds=stage.getBoundingClientRect(),iframe=frame&&host.defaultView?.frameElement
     const x=(e.clientX+(iframe?iframe.getBoundingClientRect().left:0)-bounds.left)/bounds.width
     // Let links and existing highlight clicks claim the gesture before turning.
     setTimeout(safe(async()=>{
       if(ignored()||e.defaultPrevented||!$('selection').hidden)return
-      if(x>.28&&x<.72)focusMode(r,$('focusMeter').hidden)
-      else if(!r.pdf||stage.scrollWidth<=stage.clientWidth+2)await r.turn(x<.5?-1:1)
+      if(x>1/3&&x<2/3)focusMode(r,$('focusMeter').hidden)
+      else if(!panning())await r.turn(x<.5?-1:1)
     }),0)
   },opts)
-  // The reflowable EPUB/MOBI renderer already handles touch page snapping.
-  if(!r.pdf&&!r.view?.isFixedLayout)return
+  // Use the same physical direction for all paginated books, even vertical
+  // text. Intercept the renderer's snap so a single swipe can turn only once.
+  const capture={...opts,capture:true,passive:true}
+  const textPages=()=>!r.pdf&&!r.view?.isFixedLayout&&!r.options.flow
+  const paged=()=>r.pdf?!r.options.pdfFlow:r.view?.isFixedLayout||textPages()
   let point
   host.addEventListener('touchstart',e=>{
-    point=e.touches.length===1?e.touches[0]:null
-    if(!point)skip=Date.now()+600
-  },{...opts,passive:true})
+    point=e.touches.length===1&&!control(e)&&!ignored()&&!selected()&&!panning()&&paged()?e.touches[0]:null
+    if(e.touches.length>1){clearTimeout(hold);skip=Date.now()+600}
+  },capture)
+  host.addEventListener('touchmove',e=>{
+    if(textPages())e.stopPropagation()
+    if(!point||e.touches.length!==1)return
+    const t=e.touches[0],dx=Math.abs(t.clientX-point.clientX),dy=Math.abs(t.clientY-point.clientY)
+    if(dx>10&&dx>dy*1.5&&!selected()&&!ignored()&&e.cancelable)e.preventDefault()
+  },{...capture,passive:false})
+  host.addEventListener('touchcancel',()=>{point=null},capture)
   host.addEventListener('touchend',safe(async e=>{
-    if(!point||!e.changedTouches?.[0]||ignored()||r.zoom>1||r.pdf&&r.options.pdfFlow||stage.scrollWidth>stage.clientWidth+2)return
-    const t=e.changedTouches[0],dx=t.clientX-point.clientX,dy=t.clientY-point.clientY
+    if(textPages())e.stopPropagation()
+    const from=point,t=e.changedTouches?.[0]
     point=null
-    if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5){
-      skip=Date.now()+450
+    if(!from||!t||e.touches.length||ignored()||selected()||panning()||!paged())return
+    const dx=t.clientX-from.clientX,dy=t.clientY-from.clientY
+    if(Math.abs(dx)>=Math.max(30,Math.min(58,stage.clientWidth*.09))&&Math.abs(dx)>Math.abs(dy)*1.5){
+      skip=Date.now()+320
       await r.turn(dx<0?1:-1)
     }
-  }),{...opts,passive:true})
+  }),capture)
 }
