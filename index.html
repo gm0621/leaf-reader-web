@@ -74,7 +74,7 @@
 </svg>
 <header class="nav wrap">
   <div class="brand"><img src="./icon-180.png" width="48" height="48" alt=""><div>吉米書房<small>GIMMY BOOKS</small></div>
-    <button id="version" title="檢查吉米書房更新"><b>v1.4.1</b><span>檢查更新</span></button>
+    <button id="version" title="檢查吉米書房更新"><b>v1.5.0</b><span>檢查更新</span></button>
   </div>
   <div class="navActions">
     <button id="refresh" title="更新書架" aria-label="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
@@ -156,11 +156,11 @@
       <div id="clipFeed"></div>
     </section>
     <section id="meRoom" hidden aria-label="我的閱讀"></section>
-    <div id="archiveSlot" hidden><button class="softAction" id="openVault">備份與還原</button><button class="softAction" id="myLoans" hidden>我的分享</button><button class="softAction" id="myHealth">書庫健檢</button></div>
+    <div id="archiveSlot" hidden><button class="softAction" id="openVault">備份與還原</button><button class="softAction" id="myLoans" hidden>我的分享</button><button class="softAction" id="sourcePanel" hidden>來源與空間</button><button class="softAction" id="myHealth">書庫健檢</button></div>
     <div id="installSlot" hidden></div>
     <div class="syncLine">
     <div id="sourceLine" hidden>
-      <span><svg><use href="#cloudIcon"/></svg>Google Drive<i>/</i><strong>吉米書房</strong><small>唯讀</small></span>
+      <span><svg><use href="#cloudIcon"/></svg><span id="sourceNames">Google Drive</span><i>/</i><strong>吉米書房</strong><small>唯讀</small></span>
       <span id="scanStatus" role="status">按「更新書架」掃描新書</span>
     </div>
     <div id="offlineBar" hidden><span id="offlineStatus" role="status">尚未開啟離線閱讀</span><button id="syncAction">同步中心</button><button id="offlineAction">離線設定</button></div>
@@ -176,6 +176,7 @@
       </div>
     </nav>
     <nav id="studyTools" aria-label="探索書庫" hidden>
+      <select id="originFilter" aria-label="篩選書籍來源" hidden><option value="">全部來源</option><option value="drive">Google Drive</option><option value="nas">NAS</option><option value="both">雙來源</option><option value="cache">已下載</option></select>
       <button id="smartLists">智慧書單</button><button id="seriesShelf">套書與雜誌</button><button id="health">書庫健檢</button>
     </nav>
     <div class="sectionHead">

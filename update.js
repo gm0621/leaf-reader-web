@@ -5,19 +5,20 @@ const current=$('version').querySelector('b').textContent.slice(1)
 
 function history(){
   const section=el('section',null,'releaseNotes')
-  section.append(el('h3','更新紀錄'),el('b','v1.4.1　滑動翻頁與好友借閱'))
+  section.append(el('h3','更新紀錄'),el('b','v1.5.0　無限書庫'))
   const list=el('ul')
   for(const line of [
-    '往左滑或點右側到下一頁，往右滑或點左側回上一頁。',
-    '修正舊版快取可能讓好友借閱停在載入中的問題。',
-    '從書籍資訊分享單本，可自訂期限及四位數密碼。',
-    '登入時可勾選「記住這台私人裝置」，登出即可取消。',
-    '朋友免登入、免安裝，閱讀位置保存在原瀏覽器。',
-    '「我的 → 我的分享」可檢視期限、再次分享或提前收回。'
+    '在「我的 → 來源與空間」將 NAS 配對到原有的 Google Drive 書房。',
+    '更新書架會掃描 NAS 子目錄，只重讀新增或變動的書檔。',
+    '相同內容只留一張書卡，同書不同格式保留各自進度。',
+    '依 Google Drive、NAS、雙來源或已下載篩選。',
+    '查看各來源用量，空間剩一成時提醒。',
+    '優先開啟本機快取。相同版本在雲端無法讀取時改由 NAS 提供。'
   ])list.append(el('li',line))
   const older=el('details')
   older.append(el('summary','過去版本'))
   for(const [version,description] of [
+    ['1.4.1','滑動與兩側翻頁、借閱頁快取相容性'],
     ['1.4.0','好友借閱、連結分享、LINE 與 QR Code、私人裝置自動登入'],
     ['1.3.0','私人藏書備份與還原、版本整理、書籍資訊、健檢、智慧書單和套書雜誌'],
     ['1.2.0','沉浸閱讀、閱讀設定、彩色畫線、書內搜尋、書籤和 PDF 閱讀'],

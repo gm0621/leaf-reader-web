@@ -151,7 +151,8 @@ export class Shelf{
     if(!entry)return
     const {meta,gen}=entry
     const progress=this.row('progress/'+gen)
-    return {...meta,...this.value('profile/'+gen),edition:this.value('edition/'+gen),coverKey:entry.cover,profileRevision:token(this.row('profile/'+gen)),...this.value('category/'+gen),...progress?.[2],revision:token(progress)}
+    const origin=!this.store.local?{nas:!!entry.nas,drive:!!(entry.source||entry.file),missing:!!entry.missing}:{}
+    return {...meta,...origin,...this.value('profile/'+gen),edition:this.value('edition/'+gen),coverKey:entry.cover,profileRevision:token(this.row('profile/'+gen)),...this.value('category/'+gen),...progress?.[2],revision:token(progress)}
   }
   notes(gen){
     const keys=new Set([...this.records.keys(),...(this.cache?.pending.keys()||[])])
@@ -172,9 +173,24 @@ export class Shelf{
     if(!this.cache?.ready.has(id))throw Error('本書尚未下載，請先連線')
     await this.cache.queue(changes,this)
   }
-  remoteFile(entry,id){
-    if(entry.source)return this.original(entry.source,id)
-    return this.store.read(entry.file)
+  async remoteFile(entry,id){
+    // asset() already checked the local download. Prefer the original Drive
+    // copy, then only a verified byte-for-byte match on the paired NAS.
+    if(!entry.nas)return entry.source?this.original(entry.source,id):this.store.read(entry.file)
+    if(entry.source||entry.file){
+      try{
+        const file=entry.source?await this.original(entry.source,id):await this.store.read(entry.file)
+        if(entry.source||await digest(file)===id)return file
+      }catch{ /* The registered second source is independent. */ }
+    }
+    try{
+      const file=await this.store.nas('read',{hash:id,size:entry.meta.bytes})
+      if(file.size!==entry.meta.bytes||await digest(file)!==id)throw failure(409,'NAS 原書已變更，請更新書架。舊版紀錄已保留。')
+      return file
+    }catch(e){
+      if(e.status)throw e
+      throw failure(503,'NAS 取書中斷，請檢查連線後重試')
+    }
   }
   async asset(entry,id,kind){
     if(this.cache?.ready.has(id)){
@@ -296,6 +312,13 @@ export class Shelf{
     const initialFiles=this.initialFiles
     this.initialFiles=undefined
     if(url==='/api/reconnect')return this.sync()
+    if(url==='/api/link-sources'&&method==='PUT'){
+      if(this.store.local||this.store.offline)throw Error('請先連結 Google Drive')
+      await this.sync()
+      if(this.disconnected||this.cache?.pending.size)throw Error('請先完成同步再連接來源')
+      const {linkBatch}=await import('./sources.js')
+      return linkBatch(this,opts)
+    }
     if(url==='/api/loans'&&method==='PUT'){
       if(this.store.local||this.store.offline||!navigator.onLine)throw Error('請連線並使用原 Google 帳號')
       const {op,id,days,expires,pin,label,offset}=JSON.parse(opts.body)
@@ -308,7 +331,7 @@ export class Shelf{
         return result
       }
       const b=this.book(id)
-      if(op!=='create'||!b)throw Error('請重新選取一本書')
+      if(op!=='create'||!b||!b.drive)throw Error('請重新選取一本書')
       const result=await this.store.loan(op,{hash:b.id,format:b.format,title:b.title,days,expires,pin})
       if(label){
         try{
@@ -430,6 +453,8 @@ export class Shelf{
 export async function dispatch(url,opts={}){
   if(!shelf)throw failure(401,'請選擇書庫')
   const store=shelf.store
+  if(!store.local&&!store.offline&&url==='/api/nas')return store.nas(opts.op,opts.params)
+  if(!store.local&&!store.offline&&url==='/api/quota')return store.quota()
   if(!store.local&&url==='/api/source')return opts.source?store.scanRead(opts.source):store.scanFiles()
   if(url==='/api/session'){
     if(opts.method==='DELETE'){

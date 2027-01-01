@@ -27,3 +27,16 @@
   #studyTools button{flex:1 1 auto;font-size:13px;padding-inline:4px}
   .batchActions:has(#batchGroup:not([hidden])) svg{display:none}
 }
+
+#originFilter{background-color:var(--surface);border:1px solid var(--line);color:var(--ink);min-height:40px;font:inherit;font-size:14px;max-width:160px}
+.sourceTag{display:block;font:550 12px/1.55 system-ui;letter-spacing:0;margin:5px 0 2px;color:var(--muted);white-space:normal}
+.spacePanel{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.spaceCard{display:grid;gap:9px;background:var(--soft);border:1px solid var(--line);padding:15px;border-radius:15px;font-size:14px;min-width:0}
+.spaceCard div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.spaceCard b{font-size:16px}
+.spaceCard small,.spacePanel>small{font-size:13px;letter-spacing:0;color:var(--muted)}
+.spaceCard progress{width:100%;height:7px;accent-color:var(--action)}
+.spaceCard.spaceLow progress{accent-color:#bb6016}
+.spaceCard strong{color:var(--tab)}
+#dialog a[download="pair.json"]{display:inline-block;padding:12px;border-radius:10px;text-decoration:none}
+@media(max-width:520px){#studyTools #originFilter{max-width:100%;width:100%} .spaceCard{padding:12px}}

@@ -91,7 +91,8 @@ export class Drive {
   async request(url,options={},retry=true){
     const u=new URL(url)
     const loan=u.origin===scanner&&/^\/loans\/(create|revoke|list)$/.test(u.pathname)&&!u.search&&!u.hash&&options.method==='POST'
-    const scan=loan||u.origin===scanner && /^\/books(?:\/(?:id|hash)\/[\w-]{6,180})?$/.test(u.pathname)
+    const nas=u.origin===scanner&&/^\/nas\/(pair|disable|status|list|scan|details|read)$/.test(u.pathname)&&!u.search&&!u.hash&&options.method==='POST'
+    const scan=loan||nas||u.origin===scanner && /^\/books(?:\/(?:id|hash)\/[\w-]{6,180})?$/.test(u.pathname)
       && !u.search && !u.hash && !options.method
     if(!scan&&(u.origin!==base || !/^\/(?:upload\/)?drive\/v3\//.test(u.pathname)))
       throw Error('Drive 位址不符，已停止連線')
@@ -121,6 +122,10 @@ export class Drive {
     if(!res.ok) {
       if(scan){
         const {error}=await res.json().catch(()=>({}))
+        if(nas){
+          const msg=({disconnected:'NAS 目前離線，請確認連接程式已啟動',paired:'已有配對裝置，請先解除',owner:'僅書主本人可以使用 NAS',unavailable:'找不到原書或索引已更新，請重新掃描 NAS'})[error]
+          throw Object.assign(Error(msg||'目前無法連線 NAS，請稍後再試'),{status:res.status})
+        }
         const msg=({input:'請檢查書名與四位數密碼',date:'請選擇未來一年內的到期時間',setup:'借閱服務尚未啟用',
           owner:'請使用吉米書房書庫的擁有者帳號登入',folder:'找不到「吉米書房」資料夾，請確認名稱和檢視權限',
           removed:loan?'請先確認相同原書位於 Drive「吉米書房」第一層':'原書已移出「吉米書房」或內容有變動，請更新書架',changed:'書檔正在同步，請稍後更新書架',
@@ -214,6 +219,15 @@ export class Drive {
   async loan(op,item){
     if(!['create','list','revoke'].includes(op))throw Error('無法辨識借閱操作')
     return (await this.request(scanner+'/loans/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(item)})).json()
+  }
+  async nas(op,payload={}){
+    if(!['status','pair','disable','list','scan','details','read'].includes(op))throw Error('不支援的 NAS 操作')
+    const r=await this.request(scanner+'/nas/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+    return op==='read'?r.blob():r.json()
+  }
+  async quota(){
+    const {storageQuota}=await (await this.request(root+'/about?fields=storageQuota(limit,usage)')).json()
+    return storageQuota?{capacity:Number(storageQuota.limit)||0,used:Number(storageQuota.usage)||0}:null
   }
   async scanFiles(){
     const {files}=await (await this.request(scanner+'/books')).json()

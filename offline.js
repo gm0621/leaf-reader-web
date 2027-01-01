@@ -288,8 +288,8 @@ export async function launchCache(account){
       if(saved?.account===account&&saved.books?.length&&saved.collections?.[0]?.id==='shelf')return saved
     },
     write(books,collections,at){
-      const rows=books.map(({id,title,author,format,category,series,volume,created,touched,edition,position})=>
-        ({id,title,author,format,category,series,volume,created,touched,edition,position:position?{fraction:position.fraction}:null}))
+      const rows=books.map(({id,title,author,format,category,series,volume,created,touched,edition,nas,drive,missing,position})=>
+        ({id,title,author,format,category,series,volume,created,touched,edition,nas,drive,missing,position:position?{fraction:position.fraction}:null}))
       return local.op('put',key,{account,at,books:rows,collections})
     },
     async clear(){

@@ -105,7 +105,8 @@ export function createStudy(ctx){
       el('small',lists.length?'收錄於 '+lists.join('、'):'尚未加入書架或清單')]
     const buttons=[button(b.position?'接續閱讀':'開始閱讀',()=>{closeDialog();return ctx.open(b)},'primary')]
     if(online())buttons.push(soft('編輯書目與評分',()=>edit(b)),soft('分類與套書',()=>ctx.manage(b)))
-    if(online()&&!local)buttons.push(soft('分享借閱',async()=>{const {lend}=await import('./loans.js');lend(b)}))
+    if(!local)text.push(el('small','來源 · '+(b.drive&&b.nas?'Google Drive ＋ NAS':b.nas?'NAS':'Google Drive')+(b.missing?'（NAS 未找到原書）':'')))
+    if(online()&&!local&&b.drive)buttons.push(soft('分享借閱',async()=>{const {lend}=await import('./loans.js');lend(b)}))
     if(back)buttons.push(soft('返回',back))
     text.push(actions(...buttons))
     if(b.rating||b.review)text.push(title('我的心得 '+('★'.repeat(b.rating||0))),note(b.review||''))
@@ -113,7 +114,7 @@ export function createStudy(ctx){
     if(b.edition){
       const chosen=collapse(versions)[0]
       text.push(title('各版本 · 進度與筆記分開保存'))
-      for(const x of versions)text.push(row((chosen===x?'預設 · ':'')+x.title,summary(x),()=>details(x)))
+      for(const x of versions)text.push(row((chosen===x?'預設 · ':'')+x.title,summary(x)+(x.nas?x.drive?' · Drive ＋ NAS':' · NAS':local?'':' · Drive'),()=>details(x)))
       if(online()){
         const preferred=chooseVersion(versions,b.edition.preferred)
         text.push(field('預設開啟版本',preferred),actions(

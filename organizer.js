@@ -8,15 +8,16 @@ const trim=(value,n=180)=>String(value??'').trim().slice(0,n)
 async function inspect(s,books){
   const assets=s.store.local?await s.store.assetIds():new Set((await s.store.list('asset3')).map(f=>f.id))
   let sources=[],warning=''
-  if(books.some(b=>b.linked)){
+  if(books.some(b=>b.linked&&b.drive!==false)){
     try{sources=await s.store.scanFiles()}
     catch{warning='唯讀來源暫時無法核對，未列為缺檔。'}
   }
   const ids=new Map(sources.map(f=>[f.id,f])),hashes=new Map(sources.filter(f=>f.hash).map(f=>[f.hash,f]))
   const missing=[],covers=[],relink=[]
   for(const {id} of books){
-    const {cover,source,file}=s.value('book/'+id)
+    const {cover,source,file,nas,missing:absent}=s.value('book/'+id)
     if(!cover||!assets.has(cover))covers.push(id)
+    if(nas&&!absent)continue
     if(!source){if(!assets.has(file))missing.push(id);continue}
     if(warning)continue
     const current=ids.get(source.id)

@@ -1,3 +1,4 @@
+import { from as sourceMatches,label as sourceLabel,scanNas,storagePanel } from './sources.js'
 import { collapse } from './library-model.js'
 import { createStudy } from './study.js'
 import { $, api, path, button, el, dialog, closeDialog, toast, safe, put, percent, web } from './common.js'
@@ -191,7 +192,7 @@ function switchView(id,sort='active'){
   resetBatch()
   view=id
   $('sort').value=sort
-  $('query').value=$('format').value=$('series').value=category=''
+  $('query').value=$('originFilter').value=$('format').value=$('series').value=category=''
   limit=48
   toRoom('catalog')
 }
@@ -332,6 +333,7 @@ function card(book,onShelf) {
   open.title=book.title
   const info=el('span',null,'bookInfo')
   info.append(el('strong',book.title),el('span',book.author||'作者未詳','author'))
+  if(cloud&&sourceLabel(book))info.append(el('span',sourceLabel(book),'sourceTag'))
   open.append(bookCover(book),info)
   if (book.series) {
     const series=el('span',null,'series')
@@ -442,7 +444,7 @@ function manage(book) {
   const remove=button('從書庫移除',()=>{
     if(scanning)return toast('請先等掃描完成，或按「停止掃描」')
     const where=document.body.classList.contains('deviceLibrary')?'這台裝置將':'所有裝置都會'
-    const info=book.linked?'來源檔案會保留。若未把它移出「吉米書房」，下次掃描會重新加入。':'匯入前的原始檔會保留。'
+    const info=book.nas?'NAS 和雲端原書會保留，移除的書目可從回收區復原。':book.linked?'來源檔案會保留。若未把它移出「吉米書房」，下次掃描會重新加入。':'匯入前的原始檔會保留。'
     dialog('移除這本書？',el('p',where+'移除《'+book.title+'》和它的進度、畫線及筆記。'+(web?'可在「我的」的備份與還原中復原，期限 30 天。':'')+info),
       button('取消',closeDialog),button('確定移除',async()=>{
         await api(path(book),{method:'DELETE'})
@@ -602,7 +604,7 @@ function browseCategories(found,sorted){
 }
 $('resetFilters').onclick=()=>{
   if($('sort').value==='reading')$('sort').value='active'
-  $('query').value=$('format').value=$('series').value=category=''
+  $('query').value=$('originFilter').value=$('format').value=$('series').value=category=''
   limit=48;render();$('browseCats').focus()
 }
 function render() {
@@ -615,7 +617,9 @@ function render() {
   obs.disconnect()
   displayLayout()
   $('studyTools').hidden=!web||!books.length||picking
-  $('myLoans').hidden=!cloud||offline
+  $('myLoans').hidden=$('sourcePanel').hidden=!cloud||offline
+  $('originFilter').hidden=!cloud||offline
+  $('sourceNames').textContent=books.some(b=>b.nas)?'Drive ＋ NAS':'Google Drive'
   $('health').hidden=offline
   drawRooms({room,view,offline,books:ordered,data,groups,shelf,icon,cover:bookCover,open:startRead,toRoom,showBooks:switchView,repaint:render})
   $('try').hidden=!books.length||room!=='catalog'||!!current
@@ -649,7 +653,8 @@ function render() {
   series.hidden=!names.length
   series.replaceChildren(new Option('全部套書',''),...names.map(t=>new Option(t,t,false,t===selected)))
   const reading=$('sort').value==='reading'
-  const found=sorted.filter(b=> (!reading||b.position) && (!series.value || b.series===series.value) &&
+  const source=$('originFilter').hidden?'':$('originFilter').value
+  const found=sorted.filter(b=>sourceMatches(b,source,cached)&& (!reading||b.position) && (!series.value || b.series===series.value) &&
     (!$('format').value || b.format.toUpperCase()===$('format').value) &&
     [b.title,b.author,b.category,b.format,b.series,b.reason,b.isbn,b.publisher,b.review].join(' ').normalize('NFKC').toLowerCase().includes(q))
   if(category&&!sorted.some(matchesCategory))category=''
@@ -661,7 +666,7 @@ function render() {
   if ($('sort').value==='new') list.sort((a,b)=>b.created-a.created)
   if (series.value) list.sort((a,b)=>(a.volume||Infinity)-(b.volume||Infinity))
   setBatchUI(list)
-  $('filtered').hidden=!recent||!(reading||category||q||series.value||$('format').value)
+  $('filtered').hidden=!recent||!(source||reading||category||q||series.value||$('format').value)
   $('count').textContent=(category?category+' · ':'')+'找到 '+list.length+' 本'
   $('empty').hidden=list.length>0||(!recent&&!current)
   if(!$('empty').hidden){
@@ -818,7 +823,7 @@ async function add(files,sample) {
   }
   $('errors').hidden=!errors.length
   $('errors').textContent=errors.join('\n')
-  $('query').value=$('format').value=$('series').value=category=''
+  $('query').value=$('originFilter').value=$('format').value=$('series').value=category=''
   $('sort').value='new'
   view='all'
   room='catalog'
@@ -865,7 +870,7 @@ $('folder').onchange=safe(async()=>{
     choices.unshift(button('只匯入 EPUB '+epub.length+' 本',()=>{closeDialog();return add(epub)},'primary'))
   dialog('匯入資料夾',el('p','含子資料夾共找到 '+selected.length+' 個書檔。會依書目資料重新分類並略過相同檔案，原本的資料夾不會變動。'),...choices)
 })
-for(const field of ['query','format','sort','series']) $(field).oninput=()=>{
+for(const field of ['query','format','sort','series','originFilter']) $(field).oninput=()=>{
   limit=48;render()
 }
 document.ondragover=e=>e.preventDefault()
@@ -878,7 +883,8 @@ async function scanFolder(){
   const line=$('scanStatus'),progress=$('scanStrip'),report=$('errors')
   const bar=progress.querySelector('progress'),label=$('scanText'),stop=$('scanStop')
   const errors=[],work=books.slice(),known=new Set(work.map(b=>b.id)),seen=new Set(),added=new Map()
-  let existing=0,duplicate=0,cancelled=false
+  const nasOnly=new Set(work.filter(b=>b.nas&&!b.drive).map(b=>b.id)),driveLinks=[]
+  let existing=0,duplicate=0,cancelled=false,dirty=false
   scanning=true
   document.body.classList.add('scanning')
   for(const id of ['refresh','upload','logout'])$(id).disabled=true
@@ -901,7 +907,7 @@ async function scanFolder(){
       label.textContent='讀取書目與封面 '+(i+1)+' / '+files.length+'　'+f.name
       try{
         if(f.hash&&seen.has(f.hash)){duplicate++;continue}
-        if(f.hash&&known.has(f.hash)){existing++;seen.add(f.hash);continue}
+        if(f.hash&&known.has(f.hash)){if(nasOnly.has(f.hash))driveLinks.push({id:f.hash,drive:f});existing++;seen.add(f.hash);continue}
         if(!f.size||f.size>256*1024*1024)throw Error('書檔空白或超過 256 MB')
         const blob=await api('/api/source',{source:f})
         if(blob.size!==f.size)throw Error('檔案已變動，請再更新書架')
@@ -921,16 +927,31 @@ async function scanFolder(){
     line.textContent='掃描未完成，請重試'
     errors.push(e.message)
   }finally{
+    if(!cancelled){
+      try{
+        const result=await scanNas(work,driveLinks,(message,value,total)=>{
+          label.textContent=message
+          if(total){bar.max=total;bar.value=value}else bar.removeAttribute('value')
+        },()=>cancelled)
+        dirty=result.dirty
+        if(result.message){
+          line.textContent+='　｜　'+result.message
+          if(room!=='catalog'&&!active())toast(result.message)
+        }
+        if(result.error)errors.push(result.message)
+      }catch(e){errors.push(e.message)}
+    }
     report.textContent=errors.join('\n')
     report.hidden=!errors.length
-    if(added.size)await api('/api/preview').catch(()=>toast('快速啟動書目尚未更新'))
+    if(added.size||dirty)await api('/api/preview').catch(()=>toast('快速啟動書目尚未更新'))
     progress.hidden=true
     scanning=false
     for(const id of ['refresh','upload','logout'])$(id).disabled=false
     document.body.classList.remove('scanning')
     document.dispatchEvent(new Event('sync-state'))
     // A reader close or a concurrent refresh may have brought in newer records.
-    if(added.size){
+    if(dirty&&!active()&&!$('dialog').open)await refresh()
+    else if(added.size){
       for(const b of books)added.delete(b.id)
       books.push(...added.values())
       if(!active())render()
@@ -952,7 +973,7 @@ $('help').onclick=()=>dialog('使用吉米書房',...[
   '按「新增清單」自訂書單。點書旁的清單圖示可加入多份清單。選取清單後，按鉛筆可更名或刪除清單，不影響書庫和筆記。',
   '點名稱旁的版本號查看更新紀錄並檢查新版本。按「立即更新」會重新載入網頁。',
   '點場景名稱可選擇三間書房，左右箭頭可以直接換景。主題會套用至整個書房和閱讀工具列。場景與書架排列只會記在這台裝置。',
-  ...(web?['掃描期間可繼續搜尋或閱讀，請保持書房開啟。按「更新書架」只會掃描 Google Drive「吉米書房」這一層的 EPUB、PDF 和 MOBI，略過捷徑與子資料夾。書檔維持原位，重複內容不會覆蓋筆記。請保留原檔以便閱讀。',
+  ...(web?['掃描期間可繼續搜尋或閱讀，請保持書房開啟。從「我的 → 來源與空間」配對 NAS 並檢查容量。按「更新書架」會遞迴掃描已配對 NAS 的電子書目錄，並掃描 Google Drive「吉米書房」這一層的 EPUB、PDF 和 MOBI，略過捷徑與子資料夾。書檔維持原位，重複內容不會覆蓋筆記。請保留原檔以便閱讀。',
     '在登入頁勾選「記住這台私人裝置」再連結 Google Drive，下次可自動開啟書庫。請在連線時按「登出」取消。Google 要求時仍需重新驗證。',
     '在書籍資訊按「分享借閱」，設定期限後建立連結。朋友需連網，可免登入閱讀該版本。「我的 → 我的分享」可查看或提前收回。請只分享有權提供的書籍。',
     '各裝置連結同一個 Google 帳號就能共用書架。請保留 Drive 內的「吉米書房・私人書庫」與書庫索引。舊版建立的書庫可繼續使用。',
@@ -986,6 +1007,7 @@ $('smartLists').onclick=safe(study.smart)
 $('seriesShelf').onclick=safe(study.series)
 $('health').onclick=$('myHealth').onclick=safe(study.health)
 $('batchGroup').onclick=safe(()=>study.merge(books.filter(b=>picked.has(b.id))))
+$('sourcePanel').onclick=safe(()=>storagePanel(books,cached))
 $('myLoans').onclick=safe(async()=>{const {myLoans}=await import('./loans.js');await myLoans()})
 $('openVault').onclick=safe(async()=>{
   if(scanning||busy||saving||loading)return toast('請在目前操作完成後再試')
