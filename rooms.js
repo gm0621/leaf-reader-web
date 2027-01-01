@@ -1,3 +1,4 @@
+import { collapse } from './library-model.js'
 import { clipTools,decorate,tagsOf,colorName } from './colors.js'
 import { $,button,el,dialog,closeDialog,percent,put,toast } from './common.js'
 import { dayKey,report } from './journal.js'
@@ -139,7 +140,7 @@ function strip(ctx,name,list,fn,recent=false){
   const {cover,open,icon,data}=ctx
   const group=el('section',null,'bookStrip'),row=el('div',null,recent?'stripTrack recentTrack':'stripTrack')
   group.append(heading(name,'查看全部',fn,icon),row)
-  for(const b of list.slice(0,recent?3:6)){
+  for(const b of collapse(list).slice(0,recent?3:6)){
     const link=button('',()=>open(b),'stripBook'),info=el('span')
     link.title=b.title
     link.setAttribute('aria-label',name+' · '+b.title)
@@ -195,7 +196,8 @@ function home(ctx){
   }
   shine()
   duo.append(light)
-  const unread=books.filter(b=>!b.position&&!data.finished[b.id])
+  const started=new Set(books.filter(b=>b.position||data.finished[b.id]).map(b=>b.edition?.id||b.id))
+  const unread=collapse(books.filter(b=>!started.has(b.edition?.id||b.id)))
   if(unread.length){
     const pick=el('section',null,'discover')
     function choose(next=false){
@@ -231,6 +233,7 @@ export function drawRooms(ctx){
   $('homeFeed').hidden=room!=='home'
   $('clipRoom').hidden=room!=='clips'
   $('meRoom').hidden=room!=='me'
+  $('archiveSlot').hidden=room!=='me'||!document.querySelector('meta[name="leaf-mode"][content="pages"]')||ctx.offline
   $('installSlot').hidden=room!=='me'
   $('catalog').hidden=room!=='catalog'
   $('hero').hidden=room!=='home'

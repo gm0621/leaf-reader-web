@@ -81,7 +81,20 @@ export class Offline {
     if(this.stopped)return
     this.shelf=shelf
     const selected=this.selection(shelf)
+    const previous=this.target
     this.target=selected
+    // A cover replacement should never redownload the whole book. Old
+    // snapshots already have the cover ID, including those from 1.2.
+    if(!previous.size&&this.ready.size){
+      const old=await this.op('get','snapshot')
+      for(const id of this.ready)previous.set(id,old?.get('book/'+id)?.[2])
+    }
+    for(const [id,entry] of selected)if(this.ready.has(id)&&entry.cover!==previous.get(id)?.cover){
+      await this.op('delete','cover/'+id)
+      if(entry.cover)try{
+        await this.op('put','cover/'+id,await (await shelf.store.cover(entry.cover)).arrayBuffer())
+      }catch{/* The original book remains readable. */}
+    }
     for(const id of this.failed)if(!selected.has(id)){
       this.failed.delete(id)
       this.problems.delete(id)
@@ -90,8 +103,8 @@ export class Offline {
     const saved=new Map(),gens=new Set([...selected.values()].map(b=>b.gen))
     for(const [key,row] of shelf.records){
       const [kind,id,book]=key.split('/')
-      if(kind==='goal'||(kind==='book'&&selected.has(id))||(kind==='member'&&id==='shelf'&&selected.has(book))||
-         ((kind==='category'||kind==='time'||kind==='finish'||isReading(key))&&gens.has(id)))saved.set(key,row)
+      if(kind==='smart'||kind==='goal'||(kind==='book'&&selected.has(id))||(kind==='member'&&id==='shelf'&&selected.has(book))||
+         ((kind==='edition'||kind==='profile'||kind==='category'||kind==='time'||kind==='finish'||isReading(key))&&gens.has(id)))saved.set(key,row)
     }
     await this.op('put','snapshot',saved)
     if(shelf.lastSync)await this.op('put','lastSync',shelf.lastSync)
@@ -275,8 +288,8 @@ export async function launchCache(account){
       if(saved?.account===account&&saved.books?.length&&saved.collections?.[0]?.id==='shelf')return saved
     },
     write(books,collections,at){
-      const rows=books.map(({id,title,author,format,category,series,volume,created,touched,position})=>
-        ({id,title,author,format,category,series,volume,created,touched,position:position?{fraction:position.fraction}:null}))
+      const rows=books.map(({id,title,author,format,category,series,volume,created,touched,edition,position})=>
+        ({id,title,author,format,category,series,volume,created,touched,edition,position:position?{fraction:position.fraction}:null}))
       return local.op('put',key,{account,at,books:rows,collections})
     },
     async clear(){

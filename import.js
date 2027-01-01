@@ -3,11 +3,12 @@ import { classify } from './classify.js'
 
 function text(field) {
   if (!field) return ''
+  if (typeof field==='number') return String(field)
   if (typeof field==='string') return field.trim()
   if (Array.isArray(field)) return field.map(text).filter(Boolean).join('、')
   return text(field.name||Object.values(field)[0])
 }
-async function thumb(blob) {
+export async function thumb(blob) {
   if (!blob || blob.size>15e6) return
   const img=new Image(), src=URL.createObjectURL(blob)
   try {
@@ -33,7 +34,7 @@ async function pdfMeta(file) {
       await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise
       cover=await new Promise(r=>c.toBlob(r,'image/jpeg',.78))
     } catch {}
-    return {title:text(info.Title),author:text(info.Author),subject:text([info.Subject,info.Keywords]),excerpt,cover}
+    return {title:text(info.Title),author:text(info.Author),publisher:text(info.Publisher),isbn:text(info.ISBN)||excerpt.match(/ISBN[\s:-]*[\d-]{10,17}[Xx]?/i)?.[0],subject:text([info.Subject,info.Keywords]),excerpt,cover}
   } finally { await doc.loadingTask.destroy() }
 }
 async function ebookMeta(file) {
@@ -53,12 +54,13 @@ async function ebookMeta(file) {
       } catch {}
     }
     try { cover=await thumb(await doc.getCover?.()) } catch {}
-    return {title:text(m.title),author:text(m.author),subject:text(m.subject),description:text(m.description).slice(0,1800),
+    return {title:text(m.title),author:text(m.author),publisher:text(m.publisher),published:text(m.published),isbn:text(m.identifier),subject:text(m.subject),description:text(m.description).slice(0,1800),
       series:text(series?.name).slice(0,180),volume:Number.isInteger(number)&&number>0&&number<=99999?number:0,
       toc:flatten(doc.toc).slice(0,40).map(i=>i.label).join(' '),excerpt,cover}
   } finally { doc.destroy?.() }
 }
 
+export const readMetadata=file=>file.name.toLowerCase().endsWith('.pdf')?pdfMeta(file):ebookMeta(file)
 export async function digest(blob){
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))].map(n=>n.toString(16).padStart(2,'0')).join('')
 }
@@ -78,13 +80,13 @@ export async function importBook(file,books,sample,source) {
       const offset=header.getUint32(78)+12
       if (new DataView(await file.slice(offset,offset+2).arrayBuffer()).getUint16(0)) throw Error()
     }
-    meta=format==='pdf' ? await pdfMeta(file) : await ebookMeta(file)
+    meta=await readMetadata(file)
   } catch (e) { console.error('Import',e.message);throw Error('無法解析，請確認檔案完整且沒有加密或 DRM') }
   const title=(sample?.title||meta.title||filename).slice(0,180)
   const author=(sample?'吉米書房試讀':meta.author).slice(0,180)
   const { category,reason } = classify({...meta,title,filename,subject:sample?.subject||meta.subject})
   const enc=s=>encodeURIComponent(s.toWellFormed())
-  const result=await api('/api/books/'+id,{method:'PUT',body:file,cover:meta.cover,source,headers:{
+  const result=await api('/api/books/'+id,{method:'PUT',body:file,cover:meta.cover,metadata:meta,source,headers:{
     'X-Title':enc(title),'X-Author':enc(author),'X-Format':format,'X-Category':enc(category),'X-Reason':enc(reason),
     'X-Series':enc(meta.series||''),'X-Volume':String(meta.series?meta.volume:0)
   }})

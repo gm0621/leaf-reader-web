@@ -22,16 +22,26 @@ export function activityChange(item,gen) {
 
 // Project one already loaded index, never request each book's notes separately.
 export function journal(entries,ids){
-  const result={clips:[],days:{},finished:{},goals:{},last:{}}
+  const result={smart:[],stats:{},clips:[],days:{},finished:{},goals:{},last:{}}
   for(const [key,v] of entries){
     if(!v)continue
     const [kind,gen,,day]=key.split('/')
     if(kind==='goal'&&/^\d{4}$/.test(gen)){result.goals[gen]=v;continue}
+    if(kind==='smart'){result.smart.push({...v,id:gen});continue}
     const book=ids.get(gen)
     if(!book)continue
+    const stats=result.stats[book]??={ms:0,quotes:0,notes:0,bookmarks:0}
+    if(kind==='mark'){
+      if(v.anchor?.kind==='bookmark')stats.bookmarks++
+      else{
+        if(v.quote)stats.quotes++
+        if(v.note)stats.notes++
+      }
+    }
     if(kind==='mark'&&v.anchor?.kind!=='bookmark')result.clips.push({book,id:v.id,color:v.anchor?.color,tags:v.anchor?.tags,quote:v.quote,note:v.note,label:v.label??v.anchor?.label,updated:v.updated})
     if(kind==='finish')result.finished[book]=v
     if(kind==='time'&&dateOK(day)&&Number.isFinite(v.ms)){
+      stats.ms+=v.ms
       result.days[day]=(result.days[day]||0)+v.ms
       result.last[book]=Math.max(result.last[book]||0,v.at)
     }

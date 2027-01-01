@@ -1,3 +1,5 @@
+import { collapse } from './library-model.js'
+import { createStudy } from './study.js'
 import { $, api, path, button, el, dialog, closeDialog, toast, safe, put, percent, web } from './common.js'
 import { categories,suggest } from './classify.js'
 import { importBook } from './import.js'
@@ -66,10 +68,10 @@ const covers=new Map()
 const obs=new IntersectionObserver(entries=>entries.forEach(async({isIntersecting,target})=>{
   if (!isIntersecting||!target.isConnected) return
   obs.unobserve(target)
-  const key=target.dataset.url
+  const key=target.dataset.cacheKey
   let entry=covers.get(key)
   if(!entry){
-    entry={pending:api(key,{blob:true})}
+    entry={pending:api(target.dataset.url,{blob:true})}
     covers.set(key,entry)
   }
   try {
@@ -93,6 +95,7 @@ function bookCover(book){
   const cover=el('span',null,'cover '+kind)
   if(book.cover) {
     cover.dataset.url=path(book)+'/cover'
+    cover.dataset.cacheKey=cover.dataset.url+'@'+(book.coverKey||'')
     obs.observe(cover)
   }
   cover.append(el('b',book.title))
@@ -122,6 +125,7 @@ $('selectAll').onchange=()=>{
 function paintSelection(){
   if(!picking)return
   const total=results.length,n=results.filter(id=>picked.has(id)).length
+  $('batchGroup').hidden=!web||picked.size<2
   $('selectAll').disabled=!total
   $('selectAll').checked=total>0&&n===total
   $('selectAll').indeterminate=n>0&&n<total
@@ -197,19 +201,23 @@ $('lists').onchange=()=>switchView($('lists').value||'all')
 $('newList').onclick=()=>listForm()
 $('editList').onclick=()=>listForm(null,groups.find(l=>l.id===view))
 
+function countGroup(group){
+  const ids=new Set(group.books)
+  return collapse(books.filter(b=>ids.has(b.id))).length
+}
 function destinations(){
   const [shelf,...lists]=groups
   lists.sort((a,b)=>a.name.localeCompare(b.name,'zh-TW',{numeric:true}))
   const current=groups.find(l=>l.id===view)
   if(!current)view='all'
-  for(const [id,name,n] of [['myShelf','shelf',shelf.books.length],['allBooks','all',books.length]]){
+  for(const [id,name,n] of [['myShelf','shelf',countGroup(shelf)],['allBooks','all',collapse(books).length]]){
     $(id).setAttribute('aria-pressed',String(room==='catalog'&&view===name))
     $(id).querySelector('small').textContent=n
   }
   const placeholder=new Option(lists.length?'書籍清單  ·  '+lists.length:'書籍清單','',false,!current||view==='shelf')
   placeholder.disabled=true
   $('lists').replaceChildren(placeholder,
-    ...lists.map(l=>new Option(l.name+'  ·  '+l.books.length,l.id,false,view===l.id)))
+    ...lists.map(l=>new Option(l.name+'  ·  '+countGroup(l),l.id,false,view===l.id)))
   $('lists').disabled=!lists.length
   $('editList').hidden=!current||view==='shelf'
   return current
@@ -356,7 +364,18 @@ function card(book,onShelf) {
     check.append(icon('check'))
     open.append(check)
     box.append(open)
-  }else box.append(open,bookActions(book,edit,onShelf))
+  }else{
+    box.append(open,bookActions(book,edit,onShelf))
+    if(web){
+      const details=button('',()=>study.details(book),'bookDetails')
+      details.title='書籍資訊'
+      details.setAttribute('aria-label','書籍資訊 · '+book.title)
+      details.append(icon('info'))
+      box.append(details)
+      if(book.edition)line.firstChild.append(' ＋')
+      if(book.rating)info.append(el('span','★ '+book.rating,'bookStars'))
+    }
+  }
   return box
 }
 
@@ -424,7 +443,7 @@ function manage(book) {
     if(scanning)return toast('請先等掃描完成，或按「停止掃描」')
     const where=document.body.classList.contains('deviceLibrary')?'這台裝置將':'所有裝置都會'
     const info=book.linked?'來源檔案會保留。若未把它移出「吉米書房」，下次掃描會重新加入。':'匯入前的原始檔會保留。'
-    dialog('移除這本書？',el('p',where+'移除《'+book.title+'》和它的進度、畫線及筆記。'+info),
+    dialog('移除這本書？',el('p',where+'移除《'+book.title+'》和它的進度、畫線及筆記。'+(web?'可在「我的」的備份與還原中復原，期限 30 天。':'')+info),
       button('取消',closeDialog),button('確定移除',async()=>{
         await api(path(book),{method:'DELETE'})
         closeDialog()
@@ -595,6 +614,8 @@ function render() {
   if($('samples').parentElement!==$('catalog'))$('cards').before($('samples'))
   obs.disconnect()
   displayLayout()
+  $('studyTools').hidden=!web||!books.length||picking
+  $('health').hidden=offline
   drawRooms({room,view,offline,books:ordered,data,groups,shelf,icon,cover:bookCover,open:startRead,toRoom,showBooks:switchView,repaint:render})
   $('try').hidden=!books.length||room!=='catalog'||!!current
   if(room!=='catalog'){
@@ -629,12 +650,12 @@ function render() {
   const reading=$('sort').value==='reading'
   const found=sorted.filter(b=> (!reading||b.position) && (!series.value || b.series===series.value) &&
     (!$('format').value || b.format.toUpperCase()===$('format').value) &&
-    [b.title,b.author,b.category,b.format,b.series,b.reason].join(' ').normalize('NFKC').toLowerCase().includes(q))
+    [b.title,b.author,b.category,b.format,b.series,b.reason,b.isbn,b.publisher,b.review].join(' ').normalize('NFKC').toLowerCase().includes(q))
   if(category&&!sorted.some(matchesCategory))category=''
   $('browseCats').onclick=()=>browseCategories(found,sorted)
   $('browseCats').querySelector('span').textContent=category||'全部分類'
   $('browseCats').classList.toggle('filtered',!!category)
-  const list=found.filter(matchesCategory)
+  const list=collapse(found.filter(matchesCategory))
   if ($('sort').value==='title') list.sort((a,b)=>a.title.localeCompare(b.title,'zh-TW'))
   if ($('sort').value==='new') list.sort((a,b)=>b.created-a.created)
   if (series.value) list.sort((a,b)=>(a.volume||Infinity)-(b.volume||Infinity))
@@ -653,7 +674,7 @@ function render() {
   releaseCovers()
 }
 function releaseCovers(){
-  const visible=new Set([...document.querySelectorAll('.cover[data-url]')].map(e=>e.dataset.url))
+  const visible=new Set([...document.querySelectorAll('.cover[data-url]')].map(e=>e.dataset.cacheKey))
   for(const [key,entry] of covers)if(!visible.has(key)){
     if(entry.url)URL.revokeObjectURL(entry.url)
     covers.delete(key)
@@ -727,7 +748,11 @@ async function refresh(startup) {
 }
 async function add(files,sample) {
   if(scanning)return toast('請先等掃描完成，或按「停止掃描」')
-  if (busy || loading || saving || !files.length) return
+  if (busy || loading || saving){
+    $('files').value=$('folder').value=''
+    return toast('書庫正在更新，請稍後重新選取檔案')
+  }
+  if(!files.length)return
   busy=true
   const progress=$('importing'), errors=[], list=[]
   progress.hidden=false
@@ -798,7 +823,11 @@ async function add(files,sample) {
   room='catalog'
   limit=48
   render()
-  if(list.some(f=>f.restore))await refresh()
+  if(list.some(f=>f.restore)){
+    progress.hidden=false
+    progress.querySelector('span').textContent='正在核對匯入紀錄…'
+    try{await refresh()}finally{progress.hidden=true}
+  }
   else if(added&&cloud)await api('/api/preview')
   if (sample && last) await startRead(last)
   else toast(`新增 ${added} 本，略過 ${duplicate} 本重複書籍`+(errors.length?'，失敗 '+errors.length+' 本':''))
@@ -944,6 +973,21 @@ if(!web) $('loginForm').onsubmit=async e=>{
 $('logout').onclick=safe(async()=>{await api('/api/session',{method:'DELETE'});location.reload()})
 document.addEventListener('visibilitychange',()=>{ if (!document.hidden && !$('dialog').open && !$('library').hidden) refresh() })
 window.addEventListener('online',refresh)
+const study=createStudy({
+  state:()=>({books,groups,data,cached,local:!cloud,offline:document.body.classList.contains('offlineShelf')}),
+  available:()=>!busy&&!loading&&!saving&&!scanning,
+  manage,organize,open:startRead,cover:bookCover,
+  refresh:async()=>{resetBatch();await refresh()}
+})
+$('smartLists').onclick=safe(study.smart)
+$('seriesShelf').onclick=safe(study.series)
+$('health').onclick=$('myHealth').onclick=safe(study.health)
+$('batchGroup').onclick=safe(()=>study.merge(books.filter(b=>picked.has(b.id))))
+$('openVault').onclick=safe(async()=>{
+  if(scanning||busy||saving||loading)return toast('請在目前操作完成後再試')
+  const {openVault}=await import('./archive.js')
+  await openVault(refresh)
+})
 setupUpdates(()=>busy||scanning||saving||loading||active()||$('drive')?.disabled&&$('device')?.disabled)
 if (web) await (await import('./web-library.js')).setup(refresh)
 refresh()

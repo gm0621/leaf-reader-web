@@ -1,3 +1,6 @@
+import { organizeShelf } from './organizer.js'
+import { extra } from './library-model.js'
+import { vault,daily,recycle,recover,checkpoint } from './vault.js'
 import { $,toast,el,button } from './common.js'
 import { journal,activityChange } from './journal.js'
 import { Drive,loadGoogle,validID } from './drive.js'
@@ -44,6 +47,17 @@ class Device {
     if(!(b instanceof Blob))throw Error('本機書檔不存在')
     return b
   }
+  async assetIds(){return new Set(await this.#op('getAllKeys'))}
+  async backups(){
+    const keys=await this.#op('getAllKeys')
+    return keys.filter(k=>k.startsWith('backup3:')).map(id=>({id,stamp:id.split(':')[1]}))
+  }
+  async putBackup(blob,stamp){
+    const id='backup3:'+stamp+':'+crypto.randomUUID()
+    await this.#op('put',id,{bytes:await blob.arrayBuffer(),type:blob.type})
+    return id
+  }
+  async dropBackup(id){if(id.startsWith('backup3:'))await this.trash(id)}
   async write(blob){
     const id='asset-'+crypto.randomUUID()
     // Some WebKit storage modes reject Blob records but accept ArrayBuffers.
@@ -80,6 +94,7 @@ export class Shelf{
       if(this.cache?.pending.size)await this.cache.flush(this)
       this.lastSync=Date.now()
       this.syncError=''
+      await daily(this).catch(e=>{this.vaultError=e.message})
       this.cache?.paint()
     }catch(e){
       this.syncError=e.message
@@ -135,7 +150,7 @@ export class Shelf{
     if(!entry)return
     const {meta,gen}=entry
     const progress=this.row('progress/'+gen)
-    return {...meta,...this.value('category/'+gen),...progress?.[2],revision:token(progress)}
+    return {...meta,...this.value('profile/'+gen),edition:this.value('edition/'+gen),coverKey:entry.cover,profileRevision:token(this.row('profile/'+gen)),...this.value('category/'+gen),...progress?.[2],revision:token(progress)}
   }
   notes(gen){
     const keys=new Set([...this.records.keys(),...(this.cache?.pending.keys()||[])])
@@ -189,15 +204,16 @@ export class Shelf{
     if(await digest(blob)!==id)throw failure(409,'原書已變更，請重新掃描以保留舊版筆記')
     return blob
   }
-  async add(id,{headers={},body,cover,restore,source}){
+  async add(id,{headers={},body,cover,restore,source,metadata}){
     if(this.book(id))return {book:this.book(id),duplicate:true}
+    if(this.value('removed/'+id)?.until>Date.now())return recover(this,id)
     const field=name=>decodeURIComponent(headers['X-'+name]||'').trim().slice(0,180)
     const m=restore?.book||{title:field('Title'),author:field('Author'),reason:field('Reason'),
       format:field('Format'),category:field('Category'),series:field('Series'),volume:Number(field('Volume'))}
     if(!body?.size||body.size>256*1024*1024||!['epub','pdf','mobi'].includes(m.format)||!m.title)
       throw Error('書檔或書名有誤')
     const gen=crypto.randomUUID()
-    const meta={id,title:m.title,author:m.author||'',format:m.format,bytes:body.size,category:m.category||'待分類',
+    const meta={...extra(metadata||m),id,title:m.title,author:m.author||'',format:m.format,bytes:body.size,category:m.category||'待分類',
       reason:m.reason||'',series:m.series||'',volume:m.volume||0,created:m.created||Date.now(),touched:0,position:null,cover:0}
     if(source&&(this.store.local||!/^[-\w]{6,180}$/.test(source.id)||source.hash&&source.hash!==id))
       throw Error('來源書檔無效')
@@ -236,9 +252,17 @@ export class Shelf{
       await this.sync()
       if(this.disconnected)throw Error('已中斷，連線後可以重新選取同一份書目')
       const changes=[],batch=items.slice(i,i+40)
+      // Keep index commits serialized even while thumbnails are uploaded in parallel.
+      const recovered=new Set()
+      for(const {id} of batch)if(!this.book(id)&&this.value('removed/'+id)?.until>Date.now()){
+        await recover(this,id)
+        recovered.add(id)
+        added++
+      }
       for(let j=0;j<batch.length;j+=5){
         const rows=await Promise.all(batch.slice(j,j+5).map(async item=>{
           const {id,title,author,format,category,bytes}=item
+          if(recovered.has(id))return
           if(this.book(id)){skipped++;return}
           const pic=await item.cover()
           const cover=pic?await this.store.write(pic,id+'.jpg'):undefined
@@ -271,6 +295,14 @@ export class Shelf{
     const initialFiles=this.initialFiles
     this.initialFiles=undefined
     if(url==='/api/reconnect')return this.sync()
+    if(url==='/api/organizer'&&method==='PUT'){
+      await this.sync()
+      return organizeShelf(this,opts)
+    }
+    if(url==='/api/vault'){
+      await this.sync()
+      return vault(this,JSON.parse(opts.body))
+    }
     if(url==='/api/preview')return this.remember()
     if(url==='/api/catalog'&&method==='PUT')return this.catalog(opts)
     if(url==='/api/activity'&&method==='PUT'){
@@ -309,6 +341,7 @@ export class Shelf{
       await this.sync()
       if(this.disconnected)throw Error('請連線後再調整分類')
       const updates=reviewChanges(JSON.parse(opts.body),id=>this.book(id))
+      if(updates.length)await checkpoint(this,'category')
       await this.commit(updates.map(({id,...data})=>['category/'+this.generation(id),data]))
       await this.remember()
       return updates
@@ -338,12 +371,7 @@ export class Shelf{
       if(action==='file'||action==='cover')return this.store.read(action==='file'?file:cover)
     }
     if(!action&&method==='DELETE'){
-      await this.commit([['book/'+id,null],...Array.from(this.records.keys()).filter(k=>
-        k==='progress/'+gen || k==='category/'+gen || k==='finish/'+gen || k.startsWith('time/'+gen+'/') ||
-        k.startsWith('mark/'+gen+'/') || k.startsWith('member/')&&k.endsWith('/'+id)).map(k=>[k,null])])
-      await this.remember()
-      try{for(const f of [source?null:file,cover].filter(Boolean))await this.store.trash(f)}
-      catch{toast('書架已移除，請檢查 Drive 中是否仍有檔案')}
+      await recycle(this,id)
       return {ok:true}
     }
     const item=JSON.parse(opts.body)

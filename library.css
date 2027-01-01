@@ -1,0 +1,29 @@
+#studyTools,#archiveSlot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+#studyTools button,#batchGroup{color:var(--ink);background:var(--soft);font-size:14px}
+#studyTools button:hover,#archiveSlot button:hover,.studyRow:hover{background:var(--tint)}
+#cards article{position:relative}
+#cards .bookDetails{position:absolute;top:6px;right:6px;min-height:36px;width:36px;padding:0;border-radius:50%;background:var(--surface,#fffefa);color:var(--ink);box-shadow:0 2px 8px #12183024}
+#cards .bookDetails:hover{background:var(--soft)}
+#cards.rows .bookDetails{position:static;flex:none}
+.bookStars{color:var(--tab);font-size:13px}
+#dialog:has(.study){width:min(94vw,570px);max-height:89dvh;overflow:auto;overscroll-behavior:contain}
+.studyIntro{display:grid;grid-template-columns:minmax(66px,24%) minmax(0,1fr);align-items:center;gap:18px}
+.studyIntro .cover{width:100%;height:auto;aspect-ratio: .7;box-shadow:1px 4px 10px var(--shadow)}
+.studyIntro .cover b{font-size:14px}
+.study label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-bottom:6px;font-size:14px}
+.study :is(select,textarea,input){min-width:0;width:100%;margin:0;max-width:100%;font-size:16px}
+.study textarea{min-height:110px;resize:vertical}
+.study .studyRow{display:flex;justify-content:space-between;flex:1;gap:12px;border-radius:0;padding:10px 4px;text-align:left;border-bottom:1px solid var(--line)}
+.studyRow span:first-child{display:grid;gap:4px;min-width:0}
+.studyRow span:last-child{color:var(--tab);font-size:21px}
+.study .repairList{max-height:38dvh;overflow:auto}
+.study .repairList label{grid-template-columns:minmax(0,1fr) auto;align-items:center;min-height:44px;border-bottom:1px solid var(--line)}
+.study .repairList input{width:22px;min-height:22px;accent-color:var(--action)}
+#dialog .study .danger{color:var(--tab)}
+@media(max-width:740px){
+  #cards.rows .bookDetails{position:absolute;top:6px;right:6px}
+  #cards.rows .bookInfo{padding-right:25px}
+  #studyTools{gap:5px}
+  #studyTools button{flex:1 1 auto;font-size:13px;padding-inline:4px}
+  .batchActions:has(#batchGroup:not([hidden])) svg{display:none}
+}

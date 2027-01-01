@@ -201,6 +201,20 @@ export class Drive {
     const key=hash?'hash/'+fileID(hash):'id/'+fileID(id)
     return (await this.request(scanner+'/books/'+key)).blob()
   }
+  async backups(){
+    const files=await this.list('backup3')
+    if(!files.length)return []
+    const parent=await this.directory()
+    const owned=files.filter(f=>f.parents?.includes(parent))
+    this.backupIds=new Set(owned.map(f=>f.id))
+    return owned.map(f=>({id:f.id,stamp:f.appProperties.writer}))
+  }
+  async putBackup(blob,stamp,name){
+    return (await this.upload(blob,name,'backup3',stamp)).id
+  }
+  async dropBackup(id){
+    if(this.backupIds?.has(id))await this.trash(id)
+  }
   async write(blob,name){
     // Avoid sending a file-supplied MIME type inside the multipart headers.
     const safe=blob.slice(0,blob.size,name.endsWith('.jpg')?'image/jpeg':'application/octet-stream')

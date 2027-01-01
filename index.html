@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="./rooms.css">
 <link rel="stylesheet" href="./center.css">
 <link rel="stylesheet" href="./reading.css">
+<link rel="stylesheet" href="./library.css">
 <script type="module" src="./install.js"></script>
 <link rel="modulepreload" href="./common.js">
 <link rel="modulepreload" href="./classify.js">
@@ -72,7 +73,7 @@
 </svg>
 <header class="nav wrap">
   <div class="brand"><img src="./icon-180.png" width="48" height="48" alt=""><div>吉米書房<small>GIMMY BOOKS</small></div>
-    <button id="version" title="檢查吉米書房更新"><b>v1.2.0</b><span>檢查更新</span></button>
+    <button id="version" title="檢查吉米書房更新"><b>v1.3.0</b><span>檢查更新</span></button>
   </div>
   <div class="navActions">
     <button id="refresh" title="更新書架" aria-label="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
@@ -151,6 +152,7 @@
       <div id="clipFeed"></div>
     </section>
     <section id="meRoom" hidden aria-label="我的閱讀"></section>
+    <div id="archiveSlot" hidden><button class="softAction" id="openVault">備份與還原</button><button class="softAction" id="myHealth">書庫健檢</button></div>
     <div id="installSlot" hidden></div>
     <div class="syncLine">
     <div id="sourceLine" hidden>
@@ -168,6 +170,9 @@
         <button id="selectBooks" aria-pressed="false" hidden><svg><use href="#multi"/></svg>多選</button>
         <button id="newList"><svg><use href="#add"/></svg>新增清單</button>
       </div>
+    </nav>
+    <nav id="studyTools" aria-label="探索書庫" hidden>
+      <button id="smartLists">智慧書單</button><button id="seriesShelf">套書與雜誌</button><button id="health">書庫健檢</button>
     </nav>
     <div class="sectionHead">
       <div id="tools" hidden>
@@ -198,6 +203,7 @@
       </div>
       <div class="batchActions">
         <button id="batchShelf" class="primary"><svg><use href="#add"/></svg>加入我的書架</button>
+        <button id="batchGroup" hidden>合併版本</button>
         <button id="batchLists"><svg><use href="#listAdd"/></svg>加入清單</button>
       </div>
     </div>

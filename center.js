@@ -50,7 +50,7 @@ export function syncCenter(shelf,refresh){
       }
       info.append(rows,el('p','紀錄保存在這台裝置。連網後請保持書房開啟，完成前請勿清除網站資料。'))
     }else info.append(el('p','本機沒有等待上傳的閱讀紀錄。'))
-    const errors=[shelf.syncError,shelf.cacheError,shelf.snapshotError,
+    const errors=[shelf.vaultError,shelf.syncError,shelf.cacheError,shelf.snapshotError,
       shelf.cache?.failed.size?'離線下載未完成 '+shelf.cache.failed.size+' 本，請到「管理離線書檔」重試。':'',
       !$('errors').hidden?$('errors').textContent:''].filter(Boolean)
     if(errors.length)info.append(el('h3','需要處理'),el('p',errors.join('\n'),'centerWarning'))
