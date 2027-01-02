@@ -226,7 +226,7 @@ function pageInput(r,doc){
       if(!on)r.marks.clear()
       else{
         focusMode(r,false)
-        toast('長按或拖曳選字，按「完成」回到翻頁')
+        toast('長按選字，拖曳箭頭到頁邊停一下可跨頁')
         let previous
         timer=setInterval(()=>{
           if(document.hidden||!r.ready||$('dialog').open)return

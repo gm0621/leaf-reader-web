@@ -25,6 +25,9 @@ body:has(#selection:not([hidden])) #toast{visibility:hidden}
 #carryStatus{flex:1;min-width:0;line-height:1.4}
 #reader .bottom:has(#carry:not([hidden])){direction:ltr}
 .bottom:has(#carry:not([hidden]))>:not(#carry){display:none}
+/* Keep the page size unchanged until the excerpt has been saved. */
+#reader.immersed .bottom:has(#carry:not([hidden])){position:fixed;inset:auto 0 0;visibility:visible;z-index:6}
+#reader.immersed:has(#carry:not([hidden])) #focusMeter{visibility:hidden}
 #carry #finishCarry{background:var(--action);color:var(--on-action,white)}
 #selection button{font-size:14px;padding-inline:9px}
 #selection #clipError{flex-basis:100%;text-align:center;padding:0 4px 6px;color:#ffdf96}
@@ -93,3 +96,15 @@ body[data-scene] :is(.clipCard,.note) blockquote{border-left:3px solid var(--swa
 @media(max-width:380px){
   #reader .readingTools:has(#textMode) button:after{display:none}
 }
+/* Keep the capture surface outside disposable page frames. */
+.selectEdges{position:fixed;inset:0;pointer-events:none;z-index:7;user-select:none;-webkit-user-select:none;touch-action:none}
+.selectEdges .selectGrip,.selectEdges .selectGrip:hover{position:absolute;transform:translate(-50%,-50%);width:40px;height:40px;min-height:40px;padding:0;background:transparent;pointer-events:auto;touch-action:none;cursor:grab;font:700 21px/1 system-ui;color:var(--gold)}
+.selectGrip::before{content:'';position:absolute;inset:8px;background:var(--page);border:1.5px solid var(--gold);border-radius:50%;box-shadow:0 1px 4px #0004;z-index:-1}
+.selectEdges.dragging{pointer-events:auto;cursor:grabbing;z-index:9}
+.selectEdges.dragging .selectGrip{pointer-events:none;opacity:.75}
+#reader:has(.selectEdges.dragging) #selection{visibility:hidden}
+.edgeHint:not(:empty){position:absolute;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);font-size:14px;font-weight:600;letter-spacing:.03em;white-space:nowrap;border-radius:16px;padding:7px 15px;background:var(--page);color:var(--gold);box-shadow:0 2px 12px #0003;overflow:hidden}
+.edgeHint[data-side]::after{content:'';position:absolute;inset:auto 0 0;height:3px;background:var(--gold);transform-origin:left;animation:edgeTimer .52s linear}
+.edgeHint[data-side=left]::after{transform-origin:right}
+@keyframes edgeTimer{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){.edgeHint[data-side]::after{animation:none}}

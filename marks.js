@@ -1,5 +1,6 @@
 import { color,colorName,swatches,decorate,parseTags,tagsOf } from './colors.js'
 import { $, el, button, dialog, closeDialog, toast, api, put, path, safe } from './common.js'
+import { SelectionEdge } from './selection-edge.js'
 import { focusMode } from './reading.js'
 import { Overlayer } from './foliate/overlayer.js'
 
@@ -43,7 +44,9 @@ export class Marks {
     this.controller=new AbortController()
     this.selected=null
     this.carry=[]
-    $('extendMark').onclick=safe(()=>this.extend())
+    this.carryDir=1
+    this.edge=new SelectionEdge(this)
+    $('extendMark').onclick=safe(()=>this.extend(this.carryDir))
     $('finishCarry').onclick=safe(()=>this.take(false))
     $('cancelCarry').onclick=()=>{this.resetCarry();this.clear();toast('已取消跨頁摘錄')}
     $('selection').onpointerdown=e=>{ e.preventDefault(); this.pending=this.selected }
@@ -91,8 +94,10 @@ export class Marks {
     this.selected={...data,doc}
     this.pending=null
     $('clipError').hidden=true
-    $('extendMark').hidden=this.r.pdf?parts(data.anchor).at(-1).page>=this.r.doc.numPages:
-      !this.r.view.isFixedLayout&&!this.r.options.flow&&!!this.r.view.renderer.atEnd
+    const back=this.carryDir<0
+    $('extendMark').title=back?'保留選字並翻到上一頁':'保留選字並翻到下一頁'
+    $('extendMark').hidden=this.r.pdf?(back?data.anchor.page<=1:parts(data.anchor).at(-1).page>=this.r.doc.numPages):
+      !this.r.view.isFixedLayout&&!this.r.options.flow&&!!this.r.view.renderer[back?'atStart':'atEnd']
     const menu=$('selection')
     menu.hidden=false
     const box=range.getBoundingClientRect()
@@ -102,8 +107,10 @@ export class Marks {
     menu.style.top=above?top+'px':''
     menu.style.bottom=above?'auto':''
     this.updateCarry()
+    this.edge.show(range,index)
   }
   clear(unselect=true) {
+    this.edge.clear()
     if(unselect) this.selected?.doc.getSelection()?.removeAllRanges()
     this.selected=null
     this.pending=null
@@ -117,15 +124,17 @@ export class Marks {
       '已保留 '+this.carry.length+' 段，請繼續選字'
   }
   resetCarry(){
+    this.carryDir=1
     this.carry=[]
     $('carry').hidden=true
+    $('carryStatus').textContent=''
     $('mark').textContent='畫線摘錄'
   }
   collect(){
     const current=this.pending||this.selected
     const list=current?[...this.carry,current]:this.carry
     if(!list.length)return
-    const data=combine(list)
+    const data=combine(this.carryDir<0?[...list].reverse():list)
     const positions=parts(data.anchor)
     const message=data.quote.length>5000?'單次摘錄請選取 5000 字以內':
       positions.length>64||positions.some(x=>x.rects?.length>350)?'選取範圍太多，請分次畫線':''
@@ -133,17 +142,19 @@ export class Marks {
     $('clipError').textContent=message
     $('clipError').hidden=false
   }
-  async extend(){
+  async extend(dir=1){
     const current=this.pending||this.selected
     if(!current||this.r.turning||!this.collect())return
     // Snapshot only serializable data. A page turn can unload the entire frame.
+    this.carryDir=dir
     this.carry.push({anchor:current.anchor,quote:current.quote})
     this.clear()
-    if($('reader').classList.contains('immersed'))focusMode(this.r,false)
+    if(!this.edge.busy&&$('reader').classList.contains('immersed'))focusMode(this.r,false)
     $('carry').hidden=false
     $('mark').textContent='合併畫線'
-    if(this.r.pdf)await this.r.drawPDF(parts(current.anchor).at(-1).page+1)
-    else await this.r.turn(1)
+    if(this.r.pdf)await this.r.drawPDF(parts(current.anchor).at(dir<0?0:-1).page+dir)
+    else await this.r.turn(dir)
+    return true
   }
   async take(edit,id='yellow') {
     const data=this.collect()

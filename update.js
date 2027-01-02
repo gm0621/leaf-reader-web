@@ -5,19 +5,17 @@ const current=$('version').querySelector('b').textContent.slice(1)
 
 function history(){
   const section=el('section',null,'releaseNotes')
-  section.append(el('h3','更新紀錄'),el('b','v2.0.0　個人知識書房'))
+  section.append(el('h3','更新紀錄'),el('b','v2.0.1　跨頁續選'))
   const list=el('ul')
   for(const line of [
-    'NAS 可先試建全文索引，通過查詢後再建立全庫。',
-    '跨書問答支援清單與分類，可回到引用原文，也能選用 Mac 本機 Ollama。',
-    '從知識圖譜探索關聯，獨立筆記保留引用快照。',
-    '設定閱讀計畫與每日分鐘，查看進度與近七日回顧。',
-    '選定 Obsidian 資料夾後可在本次使用期間單向同步，手機支援 ZIP。',
-    '首頁新增閱讀進度、整合搜尋、工具與 NAS 新書，支援自訂順序。'
+    '在分頁模式選取文字，拖曳圓形箭頭到它指向的頁邊，停半秒就能翻頁。',
+    '翻頁後把手指移回內文，拖到想停的字再放開。也可以點一下箭頭接到相鄰頁。',
+    '橫排與直排跟隨翻頁方向。只想摘錄分開的段落，仍可按「跨頁」。'
   ])list.append(el('li',line))
   const older=el('details')
   older.append(el('summary','過去版本'))
   for(const [version,description] of [
+    ['2.0.0','個人知識書房、NAS 全文索引、跨書問答、知識圖譜、閱讀計畫與 Obsidian'],
     ['1.9.0','AI 書僮、原文問答、跨書摘錄與閱讀報告'],
     ['1.8.0','有聲書房、本機語音與睡眠計時'],
     ['1.7.0','智慧閱讀、跨書搜尋、接力、離線管理、個人知識庫與閱讀報告'],
