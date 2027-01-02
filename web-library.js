@@ -5,7 +5,7 @@ import { vault,daily,recycle,recover,checkpoint } from './vault.js'
 import { $,toast,el,button } from './common.js'
 import { journal,activityChange } from './journal.js'
 import { Drive,loadGoogle,validID } from './drive.js'
-import { categories,reviewChanges } from './classify.js'
+import { categories,reviewChanges,bookTopics } from './classify.js'
 import { digest } from './import.js'
 import { collections,editCollections } from './collections.js'
 import { Offline,accountKey,isEnabled,lastAccount,preference,launchCache } from './offline.js'
@@ -429,9 +429,13 @@ export class Shelf{
     if(this.cache)item.revision=this.cache.revision(item.revision)
     if(action==='category'){
       const {category,series,volume}=item
+      if(item.from!==undefined&&(item.from!==book.category||item.oldReason!==book.reason||
+         JSON.stringify(item.oldTopics)!==JSON.stringify(book.topics||[])||item.oldSeries!==(book.series||'')||item.oldVolume!==(book.volume||0)))
+        throw failure(409,'分類或套書已更新，請先重新整理')
+      const topics=bookTopics(item.topics??book.topics)
       if(!categories.includes(category)||typeof series!=='string'||series.length>180||!Number.isSafeInteger(volume)||volume<0||volume>99999)
         throw Error('分類或集數有誤')
-      await this.commit([['category/'+gen,{category,series:series.trim(),volume:series.trim()?volume:0,reason:category===book.category?book.reason:'手動指定'}]])
+      await this.commit([['category/'+gen,{category,topics,series:series.trim(),volume:series.trim()?volume:0,reason:category===book.category&&!item.lock?book.reason:'手動指定'}]])
       await this.remember()
       return this.book(id)
     }

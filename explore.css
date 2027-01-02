@@ -1,0 +1,69 @@
+/* Exploration uses the active scene's typography and palette. */
+.exploreTools,.homeSettings>div,.homeSettings label,.auditLock,.auditNav,#pages,.stripHeading h2{display:flex;align-items:center;gap:10px}
+.exploreTools{margin-bottom:-10px}
+.exploreTools .search{flex:1;min-width:0;padding-left:0;background:var(--surface)}
+.exploreTools input{min-width:0;flex:1;padding-left:0;font-size:16px}
+.exploreTools .search button{padding-inline:13px}
+.exploreTools .search button svg{width:20px}
+.exploreTools button,.homeSettings button,#pages button,.useSuggestion{color:var(--action);font-size:14px}
+.customHome,#pages button{background:var(--soft)}
+.stripHeading h2 svg{width:21px;height:21px;fill:none;stroke:var(--tab);stroke-width:1.7}
+.todayPicks .stripTrack{grid-auto-columns:calc((100% - 80px)/5)}
+.todayPicks .stripBook{gap:13px;min-width:0}
+.todayPicks .stripBook .whyLabel{color:var(--tab);font-size:12px;letter-spacing:.035em;font-weight:650}
+.whyPick{width:100%;justify-content:space-between;text-align:left;padding:12px 4px;border-top:1px solid var(--line);border-radius:0}
+.whyPick span{min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.whyPick small,.topicEditor small{color:var(--muted);font-weight:450}
+.homeSettings{margin:14px 0}
+.homeSettings>div{border-bottom:1px solid var(--line);padding:3px 0;gap:2px}
+.homeSettings label{flex:1;min-height:44px;cursor:pointer}
+.homeSettings button{width:42px;padding:0}
+.homeSettings svg{transform:rotate(90deg)}
+.homeSettings+.actions{justify-content:space-between}
+.homeSettings input,.auditLock input{accent-color:var(--action);width:18px;height:18px;min-height:0;margin:0}
+.homeDuo>section{min-width:0}
+.homeDuo>.discover:only-child{grid-column:1/-1}
+.homeDuo .textAction{font-size:13px}
+.lightActions{flex-wrap:wrap;gap:0 12px}
+.dailyLight:after{pointer-events:none;z-index:-1}
+.reviewText{white-space:pre-wrap;overflow-wrap:anywhere}
+.reviewText blockquote{color:var(--ink);background:var(--tint);border-color:var(--edge)}
+.reviewText p{padding:10px 0 20px}
+#pages{margin:32px auto 15px;justify-content:center;flex-wrap:wrap}
+#pageJump{max-width:52%;font-size:15px}
+#tools{scroll-margin-top:12px}
+.bookTopics{font-size:12px;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--tab)}
+.topicEditor{display:grid;gap:5px;font-size:15px;margin:12px 0}
+.auditLock{font-size:14px;margin-block:12px 16px;min-height:36px}
+.auditFilters{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 10px}
+.auditFilters button{transition:none;background:var(--soft);min-height:38px;padding:6px 10px;font-size:13px}
+#dialog .auditFilters button[aria-pressed=true]{color:var(--on-action);background:var(--action)}
+.auditFilters+input{width:100%;margin:0 0 12px}
+.auditNav{justify-content:center}
+.auditNav small{font-variant-numeric:tabular-nums}
+.reviewRows label[data-level=check] small{color:#a03930}
+.reviewRows label[data-level=possible] small{color:#905509}
+.reviewRows label[data-level=clear] small{color:#2e6953}
+body[data-scene=train] .reviewRows label[data-level=check] small{color:#ffb8ab}
+body[data-scene=train] .reviewRows label[data-level=possible] small{color:#ffd28d}
+body[data-scene=train] .reviewRows label[data-level=clear] small{color:#a2e2c8}
+.reviewRows .useSuggestion{border:1px solid var(--line);margin:6px 9px;background:var(--surface);min-height:38px;font-size:13px}
+#dialog:has(.auditFilters){overflow:auto;overscroll-behavior:contain}
+@media(max-width:900px){
+  .todayPicks .stripTrack{grid-auto-columns:clamp(120px,24%,156px);gap:16px}
+}
+@media(max-width:640px){
+  .exploreTools{gap:7px;margin-bottom:-5px}
+  .exploreTools button{font-size:13px;padding:7px}
+  .customHome svg{display:none}
+  .todayPicks .stripTrack{grid-auto-columns:clamp(112px,36%,144px);gap:14px}
+  .stripHeading h2{font-size:19px}
+  .homeDuo .dailyLight .lightActions{justify-content:space-between}
+  .auditFilters{gap:4px}
+  .auditFilters button{font-size:12px;padding:5px 8px}
+  .reviewRows label{padding-inline:3px;gap:6px}
+  .reviewRows{max-height:41dvh}
+  #dialog:has(.auditFilters){padding:12px;width:96vw}
+  #pages{gap:5px}
+  #pages button{padding-inline:8px}
+}

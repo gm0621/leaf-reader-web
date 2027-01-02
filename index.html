@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="./reading.css">
 <link rel="stylesheet" href="./library.css">
 <link rel="stylesheet" href="./loans.css">
+<link rel="stylesheet" href="./explore.css">
 <script type="module" src="./install.js"></script>
 <link rel="modulepreload" href="./common.js">
 <link rel="modulepreload" href="./classify.js">
@@ -74,7 +75,7 @@
 </svg>
 <header class="nav wrap">
   <div class="brand"><img src="./icon-180.png" width="48" height="48" alt=""><div>吉米書房<small>GIMMY BOOKS</small></div>
-    <button id="version" title="檢查吉米書房更新"><b>v1.5.2</b><span>檢查更新</span></button>
+    <button id="version" title="檢查吉米書房更新"><b>v1.6.0</b><span>檢查更新</span></button>
   </div>
   <div class="navActions">
     <button id="refresh" title="更新書架" aria-label="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
@@ -178,15 +179,15 @@
     </nav>
     <nav id="studyTools" aria-label="探索書庫" hidden>
       <select id="originFilter" aria-label="篩選書籍來源" hidden><option value="">全部來源</option><option value="drive">Google Drive</option><option value="nas">NAS</option><option value="both">雙來源</option><option value="cache">已下載</option></select>
-      <button id="smartLists">智慧書單</button><button id="seriesShelf">套書與雜誌</button><button id="health">書庫健檢</button>
+      <button id="smartLists">智慧書單</button><button id="seriesShelf">套書與雜誌</button><button id="health">書庫健檢</button><button id="audit">分類健檢</button>
     </nav>
     <div class="sectionHead">
       <div id="tools" hidden>
         <button id="browseCats" aria-haspopup="dialog"><svg><use href="#spines"/></svg><span>全部分類</span><svg class="chevron"><use href="#right"/></svg></button>
-        <label class="search"><svg><use href="#glass"/></svg><input type="search" autocomplete="off" aria-label="搜尋書名或作者" id="query" placeholder="搜尋書名或作者"></label>
+        <label class="search"><svg><use href="#glass"/></svg><input type="search" autocomplete="off" aria-label="搜尋書名或作者" id="query" maxlength="160" placeholder="書名、作者、主題或「理財 未讀」"></label>
         <select id="series" aria-label="篩選套書" hidden><option value="">全部套書</option></select>
         <select id="format" aria-label="篩選格式"><option value="">全部格式</option><option>EPUB</option><option>PDF</option><option>MOBI</option></select>
-        <select id="sort" aria-label="排序"><option value="active">最近閱讀</option><option value="reading">讀過的書</option><option value="new">最新匯入</option><option value="title">依書名</option></select>
+        <select id="sort" aria-label="排序"><option value="active">最近閱讀</option><option value="reading">讀過的書</option><option value="new">最新匯入</option><option value="title">依書名</option><option value="issue">最新卷期</option></select>
         <div id="views" role="group" aria-label="書架顯示方式">
           <button id="grid" aria-label="封面排列" title="封面排列"><svg><use href="#gridIcon"/></svg></button>
           <button id="rows" aria-label="清單排列" title="清單排列"><svg><use href="#rowsIcon"/></svg></button>
@@ -214,7 +215,7 @@
       </div>
     </div>
     <div id="empty" hidden></div>
-    <button class="more" id="more" hidden>顯示更多</button>
+    <nav id="pages" hidden aria-label="書庫分頁"><button id="prevPage">上一頁</button><select id="pageJump" aria-label="跳至書庫頁碼"></select><button id="more" hidden>下一頁</button></nav>
     </section>
     <footer><span id="storage">正在連線</span><button id="try" hidden>查看試讀書</button><button id="logout" hidden>登出</button></footer>
     </div>

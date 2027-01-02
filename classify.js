@@ -126,6 +126,29 @@ export function suggest(book){
   return candidate.category==='待分類'?book:candidate
 }
 
+// The audit is advisory. Never convert a weak clue into a batch change.
+export function auditCategory(book){
+  const {category,reason}=book
+  const result=(level,why,to=category)=>({level,why,to})
+  if(reason==='手動指定')return result('locked','已手動指定，略過自動調整')
+  if(category==='雜誌')return result('clear','保留刊物分類')
+  const evidence=periodical(book)||titleTopic(book.title)
+  if(evidence&&category!==evidence.category)
+    return result(category==='待分類'||evidence.category==='雜誌'?'check':'possible',
+      '「'+evidence.reason+'」可能屬於'+evidence.category,evidence.category)
+  if(category==='待分類'){
+    const found=classify(book)
+    return result('check',found.reason?'依據「'+found.reason+'」建議'+found.category:'書目線索不足，請自行選擇',found.category)
+  }
+  if(!evidence&&!reason)return result('check','缺少分類依據，請核對書名')
+  return result('clear','依據「'+(evidence?.reason||reason)+'」')
+}
+export function bookTopics(tags=[]){
+  if(!Array.isArray(tags)||tags.length>8||tags.some(t=>typeof t!=='string'||!t.trim()||t.length>24||/[，,、#＃\u0000-\u001f]/u.test(t)))
+    throw Object.assign(Error('最多 8 個主題，每個限 24 字，請用逗號分隔'),{status:400})
+  return [...new Set(tags.map(t=>t.trim()))]
+}
+
 // Validate the entire review before writing any rows, including stale previews.
 export function reviewChanges(items,lookup){
   const fail=(message,status=400)=>{throw Object.assign(Error(message),{status})}
@@ -140,6 +163,6 @@ export function reviewChanges(items,lookup){
     if(!book||book.category!==from||book.reason==='手動指定')fail('書目已變更，請更新書架再試',409)
     const recommended=suggest(book)
     const reason=category===recommended.category?recommended.reason:'手動指定'
-    return {id,category,reason,series:book.series,volume:book.volume}
+    return {id,category,reason,series:book.series,volume:book.volume,...(Array.isArray(book.topics)?{topics:book.topics}:{})}
   })
 }

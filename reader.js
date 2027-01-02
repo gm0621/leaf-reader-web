@@ -217,6 +217,13 @@ class Reader {
     view.renderer.setAttribute('max-inline-size','760px')
     paint(this)
     let lastLocation=location||this.book.position?.cfi
+    // Older imported notes can point only at a spine item. Passing that CFI
+    // to a reflowable renderer would ask it to resolve a missing text range.
+    if(!view.isFixedLayout&&typeof lastLocation==='string'&&lastLocation.startsWith('epubcfi(')&&!lastLocation.includes('!')){
+      let index
+      try{index=view.resolveCFI(lastLocation)?.index}catch{}
+      lastLocation=Number.isInteger(index)&&index>=0&&index<view.book.sections.length?index:undefined
+    }
     // A fixed-layout spine may reuse the same resource on several pages.
     if (view.isFixedLayout && lastLocation) {
       const index=view.book.sections.findIndex(section=>section.cfi===lastLocation)

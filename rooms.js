@@ -1,3 +1,4 @@
+import { unreadBooks,recommendations,reviewQueue,issueOrder } from './discovery.js'
 import { collapse } from './library-model.js'
 import { clipTools,decorate,tagsOf,colorName } from './colors.js'
 import { $,button,el,dialog,closeDialog,percent,put,toast } from './common.js'
@@ -161,69 +162,194 @@ function strip(ctx,name,list,fn,recent=false){
   return group
 }
 
-let lightId,lightDate,pickId
-function home(ctx){
-  const {books,data,byId,open,icon,shelf,toRoom,showBooks,cover}=ctx
-  const feed=$('homeFeed')
-  feed.replaceChildren()
-  if(!books.length)return
-  const recent=books.filter(b=>b.position)
-  if(recent.length)feed.append(strip(ctx,'最近閱讀',recent,()=>showBooks('all','reading'),true))
-  const duo=el('div',null,'homeDuo'),light=el('section',null,'dailyLight')
-  const pool=data.clips.filter(m=>byId.has(m.book)&&(m.quote||m.note))
-  const today=Number(dayKey().replaceAll('-',''))
-  if(lightDate!==today){lightDate=today;lightId=null}
-  function shine(step=0){
+const sections={daily:'今日選書',recent:'最近閱讀',review:'今日拾光',surprise:'書庫尋寶',shelf:'我的書架',magazines:'最新雜誌',added:'最近加入'}
+function settings(ctx){
+  let saved
+  try{saved=JSON.parse(ctx.preference('homeSections'))}catch{}
+  const known=Object.keys(sections)
+  const keys=a=>Array.isArray(a)?a.filter(k=>known.includes(k)):[]
+  return {order:[...new Set([...keys(saved?.order),...known])],hidden:new Set(keys(saved?.hidden))}
+}
+function customize(ctx){
+  const {order,hidden}=settings(ctx)
+  const form=el('div',null,'homeSettings')
+  function draw(focus){
+    form.replaceChildren()
+    order.forEach((k,i)=>{
+      const row=el('div'),label=el('label'),check=el('input')
+      check.type='checkbox'
+      check.checked=!hidden.has(k)
+      check.onchange=()=>check.checked?hidden.delete(k):hidden.add(k)
+      label.append(check,sections[k])
+      row.append(label)
+      for(const dir of [-1,1]){
+        const j=i+dir
+        const move=button('',()=>{
+          order.splice(j,0,...order.splice(i,1))
+          draw(k)
+        })
+        move.append(ctx.icon(dir===1?'right':'left'))
+        move.setAttribute('aria-label',(dir===1?'下移':'上移')+sections[k])
+        move.disabled=j<0||j>=order.length
+        row.append(move)
+      }
+      form.append(row)
+      if(focus===k)check.focus()
+    })
+  }
+  draw()
+  const actions=el('div',null,'actions')
+  actions.append(button('恢復預設',()=>{order.splice(0,order.length,...Object.keys(sections));hidden.clear();draw()}),
+    button('儲存首頁',()=>{
+      const json=JSON.stringify({order,hidden:[...hidden]})
+      ctx.preference('homeSections',json)
+      if(ctx.preference('homeSections')!==json)return toast('瀏覽器無法儲存首頁設定')
+      closeDialog()
+      ctx.repaint()
+    },'primary'))
+  dialog('自訂首頁',el('p','勾選要顯示的區塊，用箭頭調整順序。設定保存在這台裝置。'),form,actions)
+}
+function homeTools(ctx){
+  const bar=el('div',null,'exploreTools')
+  const field=el('input'),go=button('',()=>ctx.showBooks('all','active','',field.value.trim()))
+  field.type='search'
+  field.maxLength=160
+  field.setAttribute('aria-label','搜尋全部書庫')
+  field.placeholder='搜尋藏書，試試「理財 未讀」'
+  field.onkeydown=e=>{if(!e.isComposing&&e.key==='Enter')go.click()}
+  go.append(ctx.icon('glass'))
+  go.setAttribute('aria-label','搜尋藏書')
+  const box=el('div',null,'search')
+  box.append(go,field)
+  const edit=button('自訂首頁',()=>customize(ctx),'customHome')
+  edit.prepend(ctx.icon('pen'))
+  bar.append(box,edit)
+  return bar
+}
+function daily(ctx,picks){
+  if(!picks.length)return
+  const section=el('section',null,'bookStrip todayPicks')
+  const head=el('div',null,'stripHeading'),title=el('h2','今日選書')
+  title.prepend(ctx.icon('spark'))
+  const track=el('div',null,'stripTrack')
+  head.append(title,button('推薦原因',()=>dialog('今天為你挑的書',
+    el('p','從未讀的藏書中，參考書架、評分、閱讀紀錄、作者和主題，每天在這台裝置挑選最多五本。'),
+    ...picks.map(({b,why})=>{
+      const detail=button('',()=>{closeDialog();return ctx.open(b)},'whyPick')
+      const info=el('span')
+      info.append(el('strong',b.title),el('small',why))
+      detail.append(info,ctx.icon('right'))
+      return detail
+    }))))
+  for(const {b,why} of picks){
+    const tile=button('',()=>ctx.open(b),'stripBook'),desc=el('span')
+    tile.setAttribute('aria-label','今日選書 · '+b.title)
+    desc.append(el('small',why,'whyLabel'),el('strong',b.title),el('small',b.author||b.category))
+    tile.append(ctx.cover(b),desc)
+    track.append(tile)
+  }
+  section.append(head,track)
+  return section
+}
+function lightPanel(ctx,day){
+  const {data,byId,open,icon,toRoom}=ctx
+  const pool=reviewQueue(data.clips.filter(m=>byId.has(m.book)),day).slice(0,3)
+  const light=el('section',null,'dailyLight')
+  function shine(i){
     const top=el('div',null,'panelTop'),title=el('h2','今日拾光')
     title.prepend(icon('spark'))
     top.append(title)
     light.replaceChildren(top)
     if(pool.length){
-      const i=pool.findIndex(m=>m.id===lightId)
-      const m=pool[((i<0?today:i)+step)%pool.length]
-      lightId=m.id
-      if(pool.length>1)top.append(button('換一則',()=>shine(1)))
-      const b=byId.get(m.book)
+      const m=pool[i],b=byId.get(m.book)
+      if(pool.length>1)top.append(el('small',(i+1)+' / '+pool.length),button('換一則',()=>shine((i+1)%pool.length)))
       const quote=el('blockquote',m.quote||m.note)
-      quote.title=quote.textContent
+      const full=button('完整摘錄',()=>{
+        const text=el('div',null,'reviewText')
+        if(m.quote)text.append(el('blockquote',m.quote))
+        if(m.note)text.append(el('p',m.note))
+        dialog(b.title,text,button('回到原文',()=>{closeDialog();return open(b,m.id)},'primary'))
+      },'textAction')
       const actions=el('div',null,'lightActions')
-      actions.append(button('回到原文',()=>open(b,m.id),'textAction'),button('補充想法',()=>open(b,m.id,true),'textAction'))
+      actions.append(button('回到原文',()=>open(b,m.id),'textAction'),full,button('補充想法',()=>open(b,m.id,true),'textAction'))
       light.append(quote,el('p','《'+b.title+'》'+(m.updated?' · '+byDate(m.updated):'')),actions)
     }else{
-      light.append(el('blockquote','讀到想留下的句子，就畫下來吧。'),el('p','這裡會每天回顧一則你的畫線或筆記。'),
+      light.append(el('blockquote','讀到想留下的句子，就畫下來吧。'),el('p','每天在這裡回顧最多三則畫線與筆記。'),
         button('我的摘錄',()=>toRoom('clips'),'textAction'))
     }
   }
-  shine()
-  duo.append(light)
-  const started=new Set(books.filter(b=>b.position||data.finished[b.id]).map(b=>b.edition?.id||b.id))
-  const unread=collapse(books.filter(b=>!started.has(b.edition?.id||b.id)))
-  if(unread.length){
-    const pick=el('section',null,'discover')
-    function choose(next=false){
-      const candidates=unread.filter(b=>b.id!==pickId)
-      const b=(!next&&unread.find(b=>b.id===pickId))||candidates[Math.floor(Math.random()*candidates.length)]||unread[0]
-      pickId=b.id
-      const top=el('div',null,'panelTop'),title=el('h2','今天讀什麼？')
-      title.prepend(icon('dice'))
-      top.append(title)
-      if(unread.length>1)top.append(button('換一本',()=>choose(true)))
-      const info=el('span'),start=button('',()=>open(b),'pickLink')
-      info.append(el('small',b.category),el('strong',b.title),el('span',b.author||b.format.toUpperCase()))
-      start.append(cover(b),info)
-      start.setAttribute('aria-label','開始閱讀 '+b.title)
-      pick.replaceChildren(top,start)
-    }
-    choose()
-    duo.append(pick)
+  shine(0)
+  return light
+}
+function treasure(ctx,unread){
+  if(!unread.length)return
+  const {books,shelf,icon,open,cover,releaseCovers}=ctx
+  const counts=new Map()
+  for(const b of books)counts.set(b.category,(counts.get(b.category)||0)+1)
+  const sizes=[...counts.values()].sort((a,b)=>a-b)
+  const rare=unread.filter(b=>!shelf.has(b.id)&&counts.get(b.category)<=sizes[Math.floor((sizes.length-1)/3)])
+  const pick=el('section',null,'discover')
+  let prev
+  function choose(cold){
+    const pool=cold?rare:unread
+    const i=Math.floor(Math.random()*pool.length)
+    const b=pool[i]===prev?pool[(i+1)%pool.length]:pool[i]
+    prev=b
+    const top=el('div',null,'panelTop'),title=el('h2','書庫尋寶')
+    title.prepend(icon('dice'))
+    top.append(title)
+    if(unread.length>1)top.append(button('換一本',()=>choose(false)))
+    const info=el('span'),start=button('',()=>open(b),'pickLink')
+    info.append(el('small',(cold?'冷門分類 · ':'')+b.category),el('strong',b.title),el('span',b.author||b.format.toUpperCase()))
+    start.append(cover(b),info)
+    start.setAttribute('aria-label','開始閱讀 '+b.title)
+    pick.replaceChildren(top,start)
+    if(rare.length)pick.append(button('發現冷門藏書',()=>choose(true),'textAction'))
+    if(pick.isConnected)releaseCovers()
   }
-  feed.append(duo,strip(ctx,'我的書架',books.filter(b=>shelf.has(b.id)),()=>showBooks(shelf.size?'shelf':'all')),
-    strip(ctx,'最近加入',[...books].sort((a,b)=>b.created-a.created),()=>showBooks('all','new')))
+  choose(false)
+  return pick
+}
+function home(ctx){
+  const {books,data,shelf,showBooks}=ctx
+  const feed=$('homeFeed'),day=dayKey()
+  feed.dataset.day=day
+  feed.replaceChildren()
+  if(!books.length)return
+  const {order,hidden}=settings(ctx)
+  const unread=unreadBooks(books,data)
+  const build={
+    daily:()=>daily(ctx,recommendations(books,unread,shelf,data,day)),
+    recent:()=>{
+      const list=books.filter(b=>b.position)
+      if(list.length)return strip(ctx,sections.recent,list,()=>showBooks('all','reading'),true)
+    },
+    review:()=>lightPanel(ctx,day),
+    surprise:()=>treasure(ctx,unread),
+    shelf:()=>strip(ctx,sections.shelf,books.filter(b=>shelf.has(b.id)),()=>showBooks(shelf.size?'shelf':'all')),
+    magazines:()=>{
+      const list=books.filter(b=>b.category==='雜誌').sort(issueOrder)
+      if(list.length)return strip(ctx,sections.magazines,list,()=>showBooks('all','issue','雜誌'))
+    },
+    added:()=>strip(ctx,sections.added,[...books].sort((a,b)=>b.created-a.created),()=>showBooks('all','new'))
+  }
+  feed.append(homeTools(ctx))
+  let duo
+  for(const key of order){
+    if(hidden.has(key))continue
+    const node=build[key]()
+    if(!node)continue
+    node.dataset.section=key
+    if(key==='review'||key==='surprise'){
+      if(!duo){duo=el('div',null,'homeDuo');feed.append(duo)}
+      duo.append(node)
+    }else{duo=null;feed.append(node)}
+  }
 }
 
 export function drawRooms(ctx){
   const {room,books,data,groups,showBooks,toRoom,view}=ctx
-  ctx.byId=new Map(books.map(b=>[b.id,b]))
+  if(room!=='catalog')ctx.byId=new Map(books.map(b=>[b.id,b]))
   const selected=room!=='catalog'?room:view==='all'?'all':'shelf'
   for(const [key,name] of Object.entries({goHome:'home',myShelf:'shelf',allBooks:'all',goClips:'clips',goMe:'me'})){
     if(name===selected)$(key).setAttribute('aria-current','page')

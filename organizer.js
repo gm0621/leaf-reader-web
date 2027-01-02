@@ -60,7 +60,7 @@ async function repair(s,targets,opts,force){
       let review
       if(b.category==='待分類'&&b.reason!=='手動指定'){
         const found=classify({...meta,title:b.title})
-        if(found.category!=='待分類')review={category:found.category,reason:found.reason,series:b.series||patch.series||'',volume:b.volume||patch.volume||0}
+        if(found.category!=='待分類')review={...category,category:found.category,reason:found.reason,series:b.series||patch.series||'',volume:b.volume||patch.volume||0}
       }
       if(category&&!b.series&&patch.series&&b.reason!=='手動指定'&&!review)
         review={...category,series:patch.series,volume:patch.volume||0}
