@@ -2,6 +2,8 @@ import { unreadBooks,recommendations,reviewQueue,issueOrder } from './discovery.
 import { collapse } from './library-model.js'
 import { clipTools,decorate,tagsOf,colorName } from './colors.js'
 import { $,button,el,dialog,closeDialog,percent,put,toast } from './common.js'
+import { knowledge,readingReport } from './reflection.js'
+import { deviceName } from './journey.js'
 import { dayKey,report } from './journal.js'
 
 const trimmed=s=>(s||'').normalize('NFKC').trim().toLowerCase()
@@ -96,7 +98,8 @@ function stats(ctx){
     row.append(el('time',data.finished[id].slice(5).replace('-','/')),button(book.title,()=>ctx.open(book)),finishButton(book,data,repaint))
     complete.append(row)
   }
-  room.replaceChildren(head,overview,hint,complete)
+  const period=button('閱讀月報與年報',()=>readingReport(ctx),'softAction')
+  room.replaceChildren(head,overview,period,hint,complete)
 }
 
 function clips(ctx){
@@ -104,6 +107,7 @@ function clips(ctx){
   const search=$('clipQuery'),feed=$('clipFeed')
   let limit=36,matched=[]
   const accept=clipTools(data.clips,()=>{limit=36;update()},()=>matched.map(m=>({...m,title:byId.get(m.book)?.title})))
+  $('clipTools').lastElementChild.before(button('個人知識庫',()=>knowledge(ctx,matched),'softAction'))
   function update(){
     const q=trimmed(search.value).split(/\s+/)
     const list=matched=data.clips.filter(m=>{
@@ -332,6 +336,13 @@ function home(ctx){
       if(list.length)return strip(ctx,sections.magazines,list,()=>showBooks('all','issue','雜誌'))
     },
     added:()=>strip(ctx,sections.added,[...books].sort((a,b)=>b.created-a.created),()=>showBooks('all','new'))
+  }
+  const last=books.filter(b=>b.position&&b.trail?.[0]).sort((a,b)=>b.touched-a.touched)[0]
+  if(last){
+    const spot=last.trail[0],row=button('',()=>ctx.open(last),'handoff')
+    row.append(el('small',spot.device===deviceName()?'本機續讀':'跨裝置接力'),el('strong',last.title),
+      el('span',[spot.device||'其他裝置',percent(last.position.fraction),new Date(last.touched).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})].join(' · ')))
+    feed.append(row)
   }
   feed.append(homeTools(ctx))
   let duo

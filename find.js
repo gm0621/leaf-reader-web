@@ -98,7 +98,8 @@ function pattern(query){
   const escaped=Array.from(query,c=>'\\^$.*+?()[]{}|'.includes(c)?'\\'+c:c).join('')
   return new RegExp(escaped,'giu')
 }
-function highlightPDF(page,query,offset){
+export function highlightPDF(page,query,offset){
+  for(const mark of $('stage').querySelectorAll('.findSpot'))mark.remove()
   const paper=$('stage').querySelector('[data-page="'+page+'"]')
   if(!paper)return
   const spans=Array.from(paper.querySelectorAll('.textLayer span')).filter(s=>s.firstChild?.nodeType===3)

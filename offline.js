@@ -1,4 +1,5 @@
 import { $,button,el,toast } from './common.js'
+import { mergeTrail } from './journal.js'
 import { digest } from './import.js'
 
 const scope='gimmy-offline-v1:'+new URL('.',location.href).pathname
@@ -26,7 +27,7 @@ function resolveProgress(local,remote){
   return new Promise(resolve=>{
     const d=el('dialog')
     const choose=(label,value)=>button(label,()=>{d.close();resolve(value)})
-    d.append(el('h2','同一本書有兩個閱讀位置'),el('p','離線期間其他裝置也翻過這本書，請選擇要保留的位置。'),
+    d.append(el('h2','同一本書有兩個閱讀位置'),el('p','選擇續讀位置，另一個位置會保留在閱讀歷程。'),
       choose('保留本機 '+pct(local),true),choose('保留雲端 '+pct(remote),false))
     d.oncancel=e=>e.preventDefault()
     d.onclose=()=>d.remove()
@@ -43,9 +44,37 @@ export class Offline {
   problems=new Map()
   target=new Map()
   aliases=new Map()
+  pins=new Set()
+  budget=0
+  available=new Map()
+  async configure(shelf,budget,pins){
+    if(![0,2,5,10].includes(budget))throw Error('不支援的容量')
+    await this.reload()
+    await this.op('put','policy',{budget,pins})
+    this.budget=budget
+    this.pins=pins
+    await this.snapshot(shelf,true)
+  }
+  async verify(){
+    const bad=[]
+    for(const [id,entry] of this.target){
+      const file=this.ready.has(id)&&await this.read(id,'file')
+      if(!file||file.size!==entry.meta.bytes||await digest(file)!==id){
+        bad.push(entry.meta.title)
+        this.ready.delete(id)
+        this.failed.add(id)
+        this.problems.set(id,'尚未下載或驗證失敗')
+      }
+    }
+    this.paint()
+    return bad
+  }
   async open(id){
     this.id=id
     this.db=await connect(id)
+    const policy=await this.op('get','policy')
+    this.budget=policy?.budget||0
+    this.pins=policy?.pins||new Set()
     const keys=await this.op('getAllKeys')
     this.ready=new Set(keys.filter(k=>k.startsWith('file/')).map(k=>k.slice(5)))
     await this.reload()
@@ -75,7 +104,25 @@ export class Offline {
       const entry=shelf.value('book/'+id)
       if(entry)selected.set(id,entry)
     }
-    return selected
+    this.available=selected
+    const protectedGens=new Set([...this.pending.keys()].map(k=>k.split('/')[1]))
+    // Keep a file until all its pending work has been acknowledged.
+    for(const [id,entry] of this.target)if(protectedGens.has(entry.gen)&&this.ready.has(id)&&!selected.has(id))selected.set(id,entry)
+    const rows=[...selected].map(([id,entry])=>{
+      const p=shelf.value('progress/'+entry.gen)
+      return {id,entry,held:this.pins.has(id)||protectedGens.has(entry.gen),
+        active:!!p?.position&&!shelf.value('finish/'+entry.gen),at:p?.touched||entry.meta.created||0}
+    })
+    rows.sort((a,b)=>b.held-a.held||b.active-a.active||b.at-a.at)
+    const plan=new Map()
+    let left=this.budget?this.budget*1024**3:Infinity
+    for(const {id,entry,held} of rows){
+      const bytes=entry.meta.bytes||0
+      if(!held&&bytes>left)continue
+      plan.set(id,entry)
+      left-=bytes
+    }
+    return plan
   }
   async snapshot(shelf,download=false){
     if(this.stopped)return
@@ -104,17 +151,18 @@ export class Offline {
     for(const [key,row] of shelf.records){
       const [kind,id,book]=key.split('/')
       if(kind==='smart'||kind==='goal'||(kind==='book'&&selected.has(id))||(kind==='member'&&id==='shelf'&&selected.has(book))||
-         ((kind==='edition'||kind==='profile'||kind==='category'||kind==='time'||kind==='finish'||isReading(key))&&gens.has(id)))saved.set(key,row)
+         ((kind==='edition'||kind==='profile'||kind==='category'||kind==='time'||kind==='review'||kind==='essay'||kind==='finish'||isReading(key))&&gens.has(id)))saved.set(key,row)
     }
     await this.op('put','snapshot',saved)
     if(shelf.lastSync)await this.op('put','lastSync',shelf.lastSync)
     localStorage.setItem(last,this.id)
     for(const id of this.ready)if(!selected.has(id)){
+      if(this.pending.size&&!previous.get(id))continue
       this.ready.delete(id)
       await this.op('delete','file/'+id)
       await this.op('delete','cover/'+id)
     }
-    if(download)this.retry(null,false)
+    if(download||[...selected.keys()].some(id=>!previous.has(id)))this.retry(null,false)
     this.paint()
   }
   retry(only=null,reset=true){
@@ -212,7 +260,14 @@ export class Offline {
           if(remote?.[2]?.ms>=value.ms){resolved.push([row,key,false]);continue}
         }else if(token(remote)!==base){
           if(key.startsWith('progress/')){
-            if(!await resolveProgress(value,remote?.[2])){resolved.push([row,key,false]);continue}
+            const other=remote?.[2]
+            if(other?.position){
+              const keep=await resolveProgress(value,other)
+              const chosen=keep?value:other
+              changes.push([key,{...chosen,trail:mergeTrail(chosen,keep?other:value)}])
+              resolved.push([row,key,keep])
+              continue
+            }
           }else{
             // Concurrent edits to one note are kept as two notes. Never
             // silently delete a remote edit or reassign it to another book.

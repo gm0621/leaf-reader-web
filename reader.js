@@ -3,6 +3,7 @@ import { $, el, button, dialog, closeDialog, toast, safe, api, path, put, flatte
 import { preferences,paint,persist,gestures,setDirection,updatePaging,keepAwake,settings,focusMode } from './reading.js'
 import { findText } from './find.js'
 import { PDFView } from './pdf-view.js'
+import { companion,attach,deviceName,measure } from './journey.js'
 import { ReadingClock } from './journal.js'
 
 async function readingState(url){
@@ -40,11 +41,12 @@ const status=text=>{
   $('saved').textContent=text
 }
 
-export async function read(book,refresh,{clip,edit,finish,loan}={}) {
+export async function read(book,refresh,{clip,edit,finish,loan,hit}={}) {
   if(current) return
   const r=new Reader(book,refresh)
   r.finish=finish
   r.loan=loan
+  $('companion').hidden=!!loan
   current=r
   try {
     const [{book:fresh,marks},blob,{Marks}]=await Promise.all([
@@ -72,13 +74,18 @@ export async function read(book,refresh,{clip,edit,finish,loan}={}) {
       updatePaging(r)
     } else await r.openText(file,anchor?.cfi)
     if (current!==r) return
+    if(hit&&!loan){
+      try{await (await import('./passages.js')).locate(r,hit)}
+      catch{toast('無法定位這一段，請再試書內搜尋')}
+    }
+    if(current!==r)return
     r.ready=true
     r.marks.indicate()
     keepAwake(r)
-    if(!loan)r.track()
+    if(!loan){r.track();attach(r)}
     r.controls(true)
     status('已同步')
-    if (!anchor && !fresh.position && r.position) r.queue()
+    if (!hit && !anchor && !fresh.position && r.position) r.queue()
     if(mark&&edit)r.marks.edit(mark)
   } catch (e) {
     if(current!==r) return
@@ -104,6 +111,7 @@ class Reader {
     $('jumpPDF').hidden=!this.pdf
     $('jumpPDF').onclick=()=>this.pdfView.jump()
     $('findText').onclick=()=>findText(this)
+    $('companion').onclick=()=>companion(this)
     $('appearance').onclick=()=>settings(this)
     $('focusMeter').onclick=()=>focusMode(this,false)
     paint(this)
@@ -138,7 +146,7 @@ class Reader {
     status('開書中…')
   }
   controls(ready) {
-    for(const id of ['next','prev','theme','seek','notes','toc','smaller','bigger','appearance','findText','bookmark','jumpPDF']) $(id).disabled=!ready
+    for(const id of ['next','prev','theme','seek','notes','toc','smaller','bigger','appearance','companion','findText','bookmark','jumpPDF']) $(id).disabled=!ready
     if (ready && this.pdf) {
       $('next').disabled=this.page===this.doc.numPages
       $('prev').disabled=this.page===1
@@ -239,6 +247,7 @@ class Reader {
     if (!this.position) throw Error('沒有可讀取的內容')
   }
   async reflow(){
+    this.audio?.stop()
     const location=this.position?.cfi
     this.ready=false
     this.controls(false)
@@ -284,6 +293,7 @@ class Reader {
   turnSide(side){return this.turn(this.rtl?-side:side)}
   async turn(d) {
     if(!this.ready) return
+    if(this.audio?.state==='playing')this.audio.stop()
     this.marks.clear()
     if(this.pdf) await this.drawPDF(this.page+d)
     else if(!this.turning){
@@ -292,6 +302,7 @@ class Reader {
     }
   }
   queue() {
+    if(!this.loan)measure(this)
     this.dirty=true
     status('同步中…')
     clearTimeout(this.timer)
@@ -308,7 +319,7 @@ class Reader {
       return
     }
     const position=this.position
-    this.saving=put(path(this.book)+'/progress',{position,revision:this.book.revision},true)
+    this.saving=put(path(this.book)+'/progress',{position,revision:this.book.revision,device:deviceName(),label:this.label},true)
       .then(saved=>{
         Object.assign(this.book,saved,{position})
         status('已同步')
@@ -317,8 +328,9 @@ class Reader {
         if(e.status===409) {
           this.conflict=true
           status('另一台裝置已更新')
-          dialog('進度已在別處變更',el('p','另一台裝置讀到 '+percent(e.data.book?.position?.fraction)+'，這裡是 '+percent(this.position.fraction)+'。'),
+          dialog('進度已在別處變更',el('p','另一台裝置讀到 '+percent(e.data.book?.position?.fraction)+'，這裡是 '+percent(this.position.fraction)+'。兩個位置皆會保留在歷程。'),
             button('沿用另一台的進度',async()=>{
+              await put(path(this.book)+'/progress',{position:this.position,revision:e.data.book.revision,device:deviceName(),label:this.label,keepRemote:true})
               closeDialog();const refresh=this.refresh
               await this.close(true);await read(this.book,refresh)
             },'primary'),button('以目前位置為準',async()=>{

@@ -1,4 +1,4 @@
-import { $,el,dialog,button,closeDialog,toast } from './common.js'
+import { $,el,dialog,button,closeDialog,toast,api } from './common.js'
 
 const bytes=n=>{
   if(!n)return '0 B'
@@ -76,7 +76,30 @@ export function settings(shelf,enable,disable,refresh){
   const clear=button('關閉並清除離線書檔',async()=>{await disable();closeDialog();await refresh()})
   if(disable)actions.append(retry,clear)
   else actions.append(button('重新連結',()=>location.reload(),'primary'))
-  info.append(summary,space,quota,search,list)
+  const plan=el('div',null,'journeyActions'),budget=el('select')
+  budget.setAttribute('aria-label','離線容量上限')
+  for(const n of [0,2,5,10])budget.append(new Option(n?n+' GB':'不限容量',n,false,n===cache.budget))
+  const pins=new Set(cache.pins)
+  const apply=button('套用容量與釘選',async()=>{
+    apply.disabled=true
+    try{await api('/api/offline-plan',{budget:Number(budget.value),pins:new Set(pins)});draw();result.textContent='下載順序已更新'}
+    finally{apply.disabled=false}
+  })
+  const result=el('p'),check=button('出門前檢查',async()=>{
+    if(cache.running){result.textContent='書檔下載中，請稍後再檢查';return}
+    if(!cache.target.size){result.textContent='尚未選擇離線書籍';return}
+    check.disabled=true;result.textContent='逐本驗證書檔中…'
+    try{
+      const failed=await cache.verify()
+      result.textContent=(failed.length?'未就緒 '+failed.length+' 本 · '+failed.slice(0,4).join('、'):'已核對 '+cache.target.size+' 本書檔')+
+        ' · 待同步 '+cache.pending.size+' 筆'+(navigator.serviceWorker?.controller?'':' · 離線網站未就緒，請連網重開')
+    }finally{check.disabled=false}
+  })
+  if(disable)plan.append(budget,apply)
+  plan.append(check)
+  const hint=el('small','套用上限後優先保留釘選、待同步和正在讀的書。容量不足會清除較久未讀的離線副本，釘選與待同步可超出上限。')
+  result.setAttribute('role','status')
+  info.append(summary,space,quota,plan,hint,result,search,list)
   dialog('離線管理',info,actions,intro)
   navigator.storage?.estimate?.().then(({usage,quota:limit})=>{
     if(Number.isFinite(limit-usage))quota.textContent='瀏覽器估算可用空間 '+bytes(Math.max(0,limit-usage))
@@ -86,15 +109,25 @@ export function settings(shelf,enable,disable,refresh){
     const online=navigator.onLine&&!shelf.store.offline
     const previous=list.scrollTop,focus=list.contains(document.activeElement)?document.activeElement.dataset.key:null
     const q=search.value.trim().toLowerCase(),rows=[]
-    for(const [id,{meta}] of cache.target){
+    for(const [id,{meta}] of cache.available){
       const saved=cache.ready.has(id),failed=cache.failed.has(id),current=cache.current===id
-      total+=meta.bytes
+      const planned=cache.target.has(id)
+      if(planned)total+=meta.bytes
       if(saved){used+=meta.bytes;ready++}
       if(q&&!meta.title.toLowerCase().includes(q))continue
-      const state=current?'下載中':failed?(saved?'重下載失敗，舊檔可讀':'下載失敗'):saved?'已下載':online?'等待下載':'等待連線'
+      const state=!planned?'容量限制，暫不下載':current?'下載中':failed?(saved?'重下載失敗，舊檔可讀':'下載失敗'):saved?'已下載':online?'等待下載':'等待連線'
       const item=entry(meta.title,state+' · '+bytes(meta.bytes)+(failed?' · '+cache.problems.get(id):''))
       if(failed)item.className='centerWarning'
-      if(online){
+      if(online&&disable){
+        const pin=button(pins.has(id)?'已釘選':'釘選',()=>{
+          if(pins.has(id))pins.delete(id);else pins.add(id)
+          draw();result.textContent='請按「套用容量與釘選」儲存'
+        })
+        pin.setAttribute('aria-pressed',String(pins.has(id)))
+        pin.setAttribute('aria-label','釘選《'+meta.title+'》')
+        item.append(pin)
+      }
+      if(online&&planned){
         const b=button(current?'下載中':failed?'重試':saved?'重新下載':'優先下載',()=>cache.retry(id))
         b.dataset.key=id
         b.disabled=current||cache.priority.has(id)
@@ -105,11 +138,11 @@ export function settings(shelf,enable,disable,refresh){
       rows.push(item)
     }
     summary.textContent='已下載 '+ready+' / '+cache.target.size+' 本'+(cache.failed.size?' · '+cache.failed.size+' 本未完成':'')
-    space.textContent='原書已用 '+bytes(used)+' · 全部下載共需 '+bytes(total)
+    space.textContent='原書已用 '+bytes(used)+' · 計畫用量 '+bytes(total)+' · 未排入 '+(cache.available.size-cache.target.size)+' 本'
     retry.disabled=!online||(!cache.failed.size&&ready===cache.target.size)
     clear.disabled=!!cache.pending.size
     clear.title=clear.disabled?'請先完成閱讀紀錄同步':''
-    search.hidden=cache.target.size<5&&!q
+    search.hidden=cache.available.size<5&&!q
     list.replaceChildren(...(rows.length?rows:[el('li',q?'沒有符合的書':'將書加入「我的書架」就會開始下載。')]))
     if(focus)list.querySelector('[data-key="'+focus+'"]')?.focus({preventScroll:true})
     list.scrollTop=previous

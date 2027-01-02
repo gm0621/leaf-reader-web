@@ -3,7 +3,7 @@ import { organizeShelf } from './organizer.js'
 import { extra } from './library-model.js'
 import { vault,daily,recycle,recover,checkpoint } from './vault.js'
 import { $,toast,el,button } from './common.js'
-import { journal,activityChange } from './journal.js'
+import { journal,activityChange,progressRecord } from './journal.js'
 import { Drive,loadGoogle,validID } from './drive.js'
 import { categories,reviewChanges,bookTopics } from './classify.js'
 import { digest } from './import.js'
@@ -441,9 +441,9 @@ export class Shelf{
     }
     if(action==='progress'){
       if(book.revision!==item.revision)throw failure(409,'其他裝置已更新進度',{book})
-      await this.saveReading([['progress/'+gen,{position:item.position,touched:Date.now()}]],id)
-      const {revision,touched}=this.book(id)
-      return {revision,touched}
+      const value=progressRecord(book,item)
+      await this.saveReading([['progress/'+gen,value]],id)
+      return {...value,revision:token(this.row('progress/'+gen))}
     }
     if(action==='marks'){
       const key='mark/'+gen+'/'+item.id
@@ -462,6 +462,24 @@ export class Shelf{
 export async function dispatch(url,opts={}){
   if(!shelf)throw failure(401,'請選擇書庫')
   const store=shelf.store
+  if(url==='/api/offline-plan'){
+    if(!shelf.cache||store.offline||!navigator.onLine)throw Error('請連線後再設定離線下載')
+    const current=shelf
+    const apply=async()=>{
+      if(!current.cache||current!==shelf)return
+      await current.sync()
+      if(current.disconnected)throw Error('請先重新連線')
+      await current.cache.configure(current,opts.budget,opts.pins)
+    }
+    const task=current.queue.then(()=>navigator.locks?navigator.locks.request(lockName,apply):apply())
+    current.queue=task.catch(()=>{})
+    return task
+  }
+  if(url==='/api/downloaded'){
+    const id=opts.id,entry=shelf.value('book/'+id)
+    if(!entry)return
+    return store.local?shelf.store.read(entry.file):shelf.cache?.ready.has(id)?shelf.cache.read(id,'file'):undefined
+  }
   if(!store.local&&!store.offline&&url==='/api/nas')return store.nas(opts.op,opts.params)
   if(!store.local&&!store.offline&&url==='/api/quota')return store.quota()
   if(!store.local&&url==='/api/source')return opts.source?store.scanRead(opts.source):store.scanFiles()
@@ -472,6 +490,7 @@ export async function dispatch(url,opts={}){
       if(!store.local&&!store.offline&&remembered())await forget()
       if(shelf.cache&&!store.offline)await shelf.cache.clear()
       if(!store.offline)await shelf.launch?.clear()
+      ;(await import('./passages.js')).clearText()
       sessionStorage.removeItem(prefix+'local')
       shelf=null
       return {ok:true}

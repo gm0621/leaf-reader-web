@@ -17,7 +17,7 @@ const samples={
   echo:{file:'echo.mobi',title:'山的回聲',subject:'登山'}
 }
 let room='home',data=journal([],new Map())
-const startRead=(b,clip,edit=false)=>read(b,refresh,{clip,edit,finish:()=>finishButton(b,data)})
+const startRead=(b,clip,edit=false,hit)=>read(b,refresh,{clip,edit,hit,finish:()=>finishButton(b,data)})
 const scenes=[
   {id:'whale',name:'雲海鯨書房',line:'坐上飛鯨，去雲上讀一章。'},
   {id:'train',name:'深夜書店列車',line:'下一站，是故事還沒讀完的地方。'},
@@ -719,6 +719,10 @@ function render(filtersOnly=false) {
   $('myLoans').hidden=$('sourcePanel').hidden=!cloud||offline
   $('originFilter').hidden=!cloud||offline
   $('sourceNames').textContent=books.some(b=>b.nas)?'Drive ＋ NAS':'Google Drive'
+  $('fullSearch').onclick=safe(async()=>{
+    const {fullSearch}=await import('./passages.js')
+    fullSearch(ordered.filter(b=>!cloud||cached.has(b.id)),startRead)
+  })
   $('health').hidden=offline
   $('audit').hidden=offline||view!=='all'
   drawRooms({room,view,offline,books:ordered,data,groups,shelf,icon,cover:bookCover,open:startRead,toRoom,showBooks:switchView,repaint:render,preference,releaseCovers})

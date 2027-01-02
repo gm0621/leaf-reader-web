@@ -84,7 +84,7 @@ export async function daily(s,now=Date.now()){
 function belongs(key,id,gen){
   const [kind,g,b]=key.split('/')
   return key==='book/'+id||kind==='member'&&b===id||
-    ['progress','mark','time','category','finish','profile','edition'].includes(kind)&&g===gen
+    ['progress','review','essay','mark','time','category','finish','profile','edition'].includes(kind)&&g===gen
 }
 function tombstone(s,id,all=live(s)){
   const gen=s.generation(id),rows=all.filter(([k])=>belongs(k,id,gen))

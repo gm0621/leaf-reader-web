@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="./library.css">
 <link rel="stylesheet" href="./loans.css">
 <link rel="stylesheet" href="./explore.css">
+<link rel="stylesheet" href="./journey.css">
 <script type="module" src="./install.js"></script>
 <link rel="modulepreload" href="./common.js">
 <link rel="modulepreload" href="./classify.js">
@@ -75,7 +76,7 @@
 </svg>
 <header class="nav wrap">
   <div class="brand"><img src="./icon-180.png" width="48" height="48" alt=""><div>吉米書房<small>GIMMY BOOKS</small></div>
-    <button id="version" title="檢查吉米書房更新"><b>v1.6.0</b><span>檢查更新</span></button>
+    <button id="version" title="檢查吉米書房更新"><b>v1.9.0</b><span>檢查更新</span></button>
   </div>
   <div class="navActions">
     <button id="refresh" title="更新書架" aria-label="更新書架"><svg><use href="#sync"/></svg><span id="status">連線中</span></button>
@@ -179,7 +180,7 @@
     </nav>
     <nav id="studyTools" aria-label="探索書庫" hidden>
       <select id="originFilter" aria-label="篩選書籍來源" hidden><option value="">全部來源</option><option value="drive">Google Drive</option><option value="nas">NAS</option><option value="both">雙來源</option><option value="cache">已下載</option></select>
-      <button id="smartLists">智慧書單</button><button id="seriesShelf">套書與雜誌</button><button id="health">書庫健檢</button><button id="audit">分類健檢</button>
+      <button id="fullSearch">跨書搜尋</button><button id="smartLists">智慧書單</button><button id="seriesShelf">套書與雜誌</button><button id="health">書庫健檢</button><button id="audit">分類健檢</button>
     </nav>
     <div class="sectionHead">
       <div id="tools" hidden>
@@ -233,6 +234,7 @@
     <button id="notes" data-short="筆記" aria-label="重點與筆記"><svg><use href="#pen"/></svg></button>
     <button id="bookmark" data-short="書籤" aria-label="加入書籤" title="加入書籤"><svg><use href="#markIcon"/></svg></button>
     <button id="findText" data-short="搜尋" aria-label="書內搜尋" title="書內搜尋"><svg><use href="#glass"/></svg></button>
+    <button id="companion" data-short="伴讀" aria-label="伴讀工具" title="伴讀工具" hidden><svg><use href="#spark"/></svg></button>
     <button id="appearance" data-short="設定" aria-label="閱讀設定" title="閱讀設定"><svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button>
     </div>
     <button id="smaller" aria-label="縮小">A−</button><button id="bigger" aria-label="放大">A+</button>

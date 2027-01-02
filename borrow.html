@@ -5,15 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#152541">
 <meta name="apple-mobile-web-app-title" content="吉米書房">
-<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha256-AjCZ2h/3pfcPSNht32FO9k1YTFBDGpitVzAzGk4nvZI=' 'wasm-unsafe-eval'; frame-src blob:; connect-src 'self' blob: https://leaf-folder-reader.jqnets.workers.dev; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; media-src blob: data:"><title>好友借閱 · 吉米書房</title><link rel="icon" href="./icon-192.png">
-<link rel="stylesheet" href="./style.css?guest=1.6.0">
-<link rel="stylesheet" href="./rooms.css?guest=1.6.0">
-<link rel="stylesheet" href="./center.css?guest=1.6.0">
-<link rel="stylesheet" href="./reading.css?guest=1.6.0">
-<link rel="stylesheet" href="./library.css?guest=1.6.0">
-<link rel="stylesheet" href="./loans.css?guest=1.6.0">
-<link rel="stylesheet" href="./explore.css?guest=1.6.0">
-<script type="importmap">{"imports":{"./common.js":"./common.js?guest=1.6.0","./reader.js":"./reader.js?guest=1.6.0","./reading.js":"./reading.js?guest=1.6.0","./pdf-view.js":"./pdf-view.js?guest=1.6.0","./journal.js":"./journal.js?guest=1.6.0","./find.js":"./find.js?guest=1.6.0"}}</script><script type="module" src="./borrow.js?guest=1.6.0"></script></head><body class="borrow deviceLibrary" data-scene="whale"><svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha256-9sl0HqUQwhIe7qo5PPlD2P8ggZHc7XEEAKpboxvCpRE=' 'wasm-unsafe-eval'; frame-src blob:; connect-src 'self' blob: https://leaf-folder-reader.jqnets.workers.dev; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; media-src blob: data:"><title>好友借閱 · 吉米書房</title><link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css?guest=1.9.0">
+<link rel="stylesheet" href="./rooms.css?guest=1.9.0">
+<link rel="stylesheet" href="./center.css?guest=1.9.0">
+<link rel="stylesheet" href="./reading.css?guest=1.9.0">
+<link rel="stylesheet" href="./library.css?guest=1.9.0">
+<link rel="stylesheet" href="./loans.css?guest=1.9.0">
+<link rel="stylesheet" href="./explore.css?guest=1.9.0">
+<link rel="stylesheet" href="./journey.css?guest=1.9.0">
+<script type="importmap">{"imports":{"./common.js":"./common.js?guest=1.9.0","./reader.js":"./reader.js?guest=1.9.0","./reading.js":"./reading.js?guest=1.9.0","./pdf-view.js":"./pdf-view.js?guest=1.9.0","./journal.js":"./journal.js?guest=1.9.0","./find.js":"./find.js?guest=1.9.0","./journey.js":"./journey.js?guest=1.9.0","./passages.js":"./passages.js?guest=1.9.0"}}</script><script type="module" src="./borrow.js?guest=1.9.0"></script></head><body class="borrow deviceLibrary" data-scene="whale"><svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
 <symbol id="markIcon" viewBox="0 0 24 24"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/></symbol>
 <symbol id="bookIcon" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
 <symbol id="cloudIcon" viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z"/></symbol>
@@ -61,6 +62,7 @@
     <button id="notes" hidden data-short="筆記" aria-label="重點與筆記"><svg><use href="#pen"/></svg></button>
     <button id="bookmark" hidden data-short="書籤" aria-label="加入書籤" title="加入書籤"><svg><use href="#markIcon"/></svg></button>
     <button id="findText" data-short="搜尋" aria-label="書內搜尋" title="書內搜尋"><svg><use href="#glass"/></svg></button>
+    <button id="companion" data-short="伴讀" aria-label="伴讀工具" title="伴讀工具" hidden><svg><use href="#spark"/></svg></button>
     <button id="appearance" data-short="設定" aria-label="閱讀設定" title="閱讀設定"><svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button>
     </div>
     <button id="smaller" aria-label="縮小">A−</button><button id="bigger" aria-label="放大">A+</button>

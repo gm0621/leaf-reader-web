@@ -12,6 +12,12 @@ export function activityChange(item,gen) {
     if(kind==='goal'&&Number.isInteger(value)&&value>=1&&value<=999)
       return ['goal/'+day.slice(0,4),value]
     if(!gen)throw Object.assign(Error('書籍已移除'),{status:404})
+    const uuid=s=>typeof s==='string'&&/^[0-9a-f-]{36}$/.test(s)
+    if(kind==='review'&&uuid(item.id)&&typeof value.star==='boolean'&&Number.isInteger(value.level)&&value.level>=0&&value.level<=5&&(!value.due||dateOK(value.due)))
+      return ['review/'+gen+'/'+item.id,{star:value.star,level:value.level,due:value.due||''}]
+    if(kind==='essay'&&uuid(item.id)&&typeof value.title==='string'&&value.title.trim()&&value.title.length<=100&&
+      typeof value.body==='string'&&value.body.length<=30000&&Array.isArray(value.refs)&&value.refs.length<=100&&value.refs.every(uuid))
+      return ['essay/'+gen+'/'+item.id,{title:value.title.trim(),body:value.body,refs:value.refs,at:Date.now()}]
     if(kind==='finish'&&typeof value==='boolean')return ['finish/'+gen,value?day:null]
     if(kind==='time'&&Number.isSafeInteger(value)&&value>0&&value<=90000000&&Number.isSafeInteger(at)&&
        typeof session==='string'&&/^[a-f0-9-]{36}$/.test(session))
@@ -22,7 +28,7 @@ export function activityChange(item,gen) {
 
 // Project one already loaded index, never request each book's notes separately.
 export function journal(entries,ids){
-  const result={smart:[],stats:{},clips:[],days:{},finished:{},goals:{},last:{}}
+  const result={reviews:{},essays:[],sessions:[],smart:[],stats:{},clips:[],days:{},finished:{},goals:{},last:{}}
   for(const [key,v] of entries){
     if(!v)continue
     const [kind,gen,,day]=key.split('/')
@@ -31,6 +37,8 @@ export function journal(entries,ids){
     const book=ids.get(gen)
     if(!book)continue
     const stats=result.stats[book]??={ms:0,quotes:0,notes:0,bookmarks:0}
+    if(kind==='review')result.reviews[key.split('/')[2]]=v
+    if(kind==='essay')result.essays.push({...v,id:key.split('/')[2],book})
     if(kind==='mark'){
       if(v.anchor?.kind==='bookmark')stats.bookmarks++
       else{
@@ -38,9 +46,10 @@ export function journal(entries,ids){
         if(v.note)stats.notes++
       }
     }
-    if(kind==='mark'&&v.anchor?.kind!=='bookmark')result.clips.push({book,id:v.id,color:v.anchor?.color,tags:v.anchor?.tags,quote:v.quote,note:v.note,label:v.label??v.anchor?.label,updated:v.updated})
+    if(kind==='mark'&&v.anchor?.kind!=='bookmark')result.clips.push({book,id:v.id,color:v.anchor?.color,tags:v.anchor?.tags,quote:v.quote,note:v.note,label:v.label??v.anchor?.label,location:v.anchor?.page?'第 '+v.anchor.page+' 頁':v.anchor?.cfi,updated:v.updated})
     if(kind==='finish')result.finished[book]=v
     if(kind==='time'&&dateOK(day)&&Number.isFinite(v.ms)){
+      result.sessions.push({book,day,ms:v.ms})
       stats.ms+=v.ms
       result.days[day]=(result.days[day]||0)+v.ms
       result.last[book]=Math.max(result.last[book]||0,v.at)
@@ -112,4 +121,30 @@ export class ReadingClock {
     })
     return this.writes
   }
+}
+
+// One bounded list per edition, carried by the existing progress record.
+export function mergeTrail(...sources){
+  const out=[],seen=new Set()
+  const add=x=>{
+    const p=x?.position
+    if(!p||!Number.isFinite(p.fraction)||p.fraction<0||p.fraction>1)return
+    const isPage=Number.isSafeInteger(p.page)&&p.page>0
+    if(!isPage&&(typeof p.cfi!=='string'||!p.cfi.startsWith('epubcfi(')||p.cfi.length>3500))return
+    const key=isPage?p.page:p.cfi
+    if(seen.has(key)||out.length>=20)return
+    seen.add(key)
+    const position=isPage?{page:p.page,fraction:p.fraction}:{cfi:p.cfi,fraction:p.fraction}
+    const clean=v=>typeof v==='string'?v.trim().slice(0,48):''
+    out.push({position,touched:Number.isSafeInteger(x.touched)?x.touched:0,device:clean(x.device),label:clean(x.label)})
+  }
+  for(const s of sources)add(s?.trail?.[0]||s)
+  const previous=sources.flatMap(s=>Array.isArray(s?.trail)?s.trail.slice(1,20):[])
+  previous.sort((a,b)=>b.touched-a.touched).forEach(add)
+  return out
+}
+export function progressRecord(book,item){
+  const current={position:item.position,touched:Date.now(),device:item.device,label:item.label}
+  const lead=item.keepRemote&&book.position?book:current
+  return {position:lead.position,touched:lead.touched,trail:mergeTrail(lead,lead===book?current:book)}
 }
