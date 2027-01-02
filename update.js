@@ -5,16 +5,17 @@ const current=$('version').querySelector('b').textContent.slice(1)
 
 function history(){
   const section=el('section',null,'releaseNotes')
-  section.append(el('h3','更新紀錄'),el('b','v2.0.2　手機選字與背景同步'))
+  section.append(el('h3','更新紀錄'),el('b','v2.0.3　即時畫線'))
   const list=el('ul')
   for(const line of [
-    '拖曳圓形箭頭時只預覽選字，跨頁或放手時再計算摘錄位置，減少畫面停頓。',
-    '已啟用離線閱讀的裝置會先儲存畫線、筆記與進度，約每 8 秒合併同步到 Google Drive。',
-    '看到「已存本機，待同步」時可以繼續閱讀。換裝置前，請確認顯示「已同步」。'
+    '按「畫線摘錄」、色票或「合併畫線」就會先顯示底色，儲存完成後才提示「已畫線」。',
+    '如果儲存失敗，會撤回這次底色並保留摘錄，按「儲存」即可重試。',
+    '雲端同步方式維持不變。換裝置前請確認顯示「已同步」。'
   ])list.append(el('li',line))
   const older=el('details')
   older.append(el('summary','過去版本'))
   for(const [version,description] of [
+    ['2.0.2','手機選字與背景同步，啟用離線閱讀後先存本機，約每 8 秒合併上傳'],
     ['2.0.1','跨頁續選，拖曳圓形箭頭到頁邊停半秒或直接點箭頭，依閱讀方向合併畫線'],
     ['2.0.0','個人知識書房、NAS 全文索引、跨書問答、知識圖譜、閱讀計畫與 Obsidian'],
     ['1.9.0','AI 書僮、原文問答、跨書摘錄與閱讀報告'],

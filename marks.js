@@ -37,6 +37,8 @@ function pdfSelection(range){
   if(chunks.length)return combine(chunks)
 }
 export class Marks {
+  // Provisional ink is visible during a write, but never exported as saved.
+  highlights=new Map()
   constructor(reader,marks) {
     this.r=reader
     this.items=marks
@@ -60,6 +62,9 @@ export class Marks {
     view.addEventListener('draw-annotation',({detail:{draw,annotation}})=>draw(Overlayer.highlight,{color:color(annotation.color)}))
     view.addEventListener('create-overlay',()=>queueMicrotask(()=>this.redraw()))
     view.addEventListener('show-annotation',e=>{
+      for(const item of this.highlights.keys()){
+        if(parts(item.anchor).some(p=>p.cfi===e.detail.value))return toast('畫線儲存中…')
+      }
       const item=this.items.find(x=>x.quote && parts(x.anchor).some(p=>p.cfi===e.detail.value))
       if(item) this.edit(item)
     })
@@ -167,12 +172,54 @@ export class Marks {
     this.clear()
     this.r.textMode?.(false)
     const a=data.anchor
-    const old=this.items.find(m=>m.quote===data.quote&&sameLocation(a,m.anchor))
+    const matches=m=>m.quote===data.quote&&sameLocation(a,m.anchor)
+    if([...this.highlights.keys()].some(matches))return toast('畫線儲存中…')
+    const old=this.items.find(matches)
     a.color=id
     const item=old || {id:crypto.randomUUID(),revision:0,anchor:data.anchor,quote:data.quote,note:''}
     if(edit || old) return this.edit(item)
-    try { await this.save(item);toast('已畫線，原文收進「重點與筆記」') }
-    catch(e) {this.edit(item,e.message)}
+    // Use the final annotation layer from the first frame. On success the
+    // stored revision replaces the preview without removing/repainting it.
+    this.redraw(item)
+    const job=this.saveHighlight(item)
+    this.highlights.set(item,job)
+    await job
+  }
+  async saveHighlight(item){
+    const signal=this.controller.signal
+    const timer=setTimeout(()=>{
+      if(!signal.aborted)toast('畫線儲存中…')
+    },450)
+    try{
+      await this.save(item,true)
+      if(!signal.aborted)toast('已畫線，原文收進「重點與筆記」')
+      return true
+    }catch(e){
+      if(signal.aborted)return false
+      if(this.r.view){
+        await Promise.allSettled(parts(item.anchor).map(({cfi})=>this.r.view.deleteAnnotation({value:cfi})))
+      }
+      if(signal.aborted)return false
+      this.highlights.delete(item)
+      // Restore other strokes, including any sharing one of these anchors.
+      this.redraw()
+      const retry=()=>{
+        if(signal.aborted)return
+        if($('dialog').open)$('dialog').addEventListener('close',retry,{once:true,signal})
+        else this.edit(item,'畫線未儲存。'+e.message+'。請按「儲存」重試。')
+      }
+      retry()
+      return false
+    }finally{
+      clearTimeout(timer)
+      this.highlights.delete(item)
+    }
+  }
+  async settleHighlights(){
+    while(this.highlights.size){
+      if(!(await Promise.all(this.highlights.values())).every(Boolean))return false
+    }
+    return !this.controller.signal.aborted
   }
   anchor(){
     return {label:this.r.label,...(this.r.pdf?{page:this.r.page,rects:[]}:{cfi:this.r.position.cfi})}
@@ -199,16 +246,16 @@ export class Marks {
       toast('已加入書籤，可在「重點與筆記」中更名')
     }finally{b.disabled=false}
   }
-  async save(item) {
+  async save(item,painted=false) {
     const saved=await put(this.endpoint,item)
     this.items=[saved,...this.items.filter(x=>x.id!==item.id)]
-    this.redraw(saved)
+    if(!painted)this.redraw(saved)
   }
   redraw(changed) {
     if(this.controller.signal.aborted) return
     this.indicate()
     if(changed&&!changed.quote)return
-    const items=changed?[changed]:this.items
+    const items=changed?[changed]:[...this.items,...this.highlights.keys()]
     if(this.r.pdf) {
       for(const layer of $('stage').querySelectorAll('.ink')){
         if(changed){
@@ -281,6 +328,7 @@ export class Marks {
     area.focus()
   }
   async list() {
+    if(this.highlights.size&&!await this.settleHighlights())return
     const latest=await api(this.endpoint)
     if (this.controller.signal.aborted) return
     const ids=new Set(latest.map(m=>m.id))

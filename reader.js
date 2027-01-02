@@ -344,6 +344,7 @@ class Reader {
     await this.saving
   }
   async close(force=false) {
+    if(!force&&this.marks?.highlights?.size&&!await this.marks.settleHighlights())return
     if(!force&&this.marks?.carry?.length){
       dialog('跨頁摘錄尚未儲存',el('p','離開會捨棄剛剛選取的段落。'),
         button('繼續選字',closeDialog,'primary'),
