@@ -1,4 +1,4 @@
-import { $,api,openPDF,el,button,dialog,closeDialog } from './common.js'
+import { $,api,web,openPDF,el,button,dialog,closeDialog } from './common.js'
 import {highlightPDF} from './find.js'
 
 export const sectionIndex=r=>r.pdf?r.page-1:r.view.lastLocation?.section?.current??0
@@ -36,6 +36,28 @@ export async function sectionAt(r,i){
   return {text,title,i}
 }
 export async function locate(r,hit){
+  if(hit.remote){
+    const n=sectionCount(r),near=Math.max(0,Math.min(hit.i,n-1))
+    let resolved
+    const needle=hit.match.replace(/\s/g,'')
+    // PDFium and the HTML parser do not share the reader's offset space.
+    for(const i of [near,...(r.pdf?[]:[...Array(n).keys()].filter(k=>k!==near))]){
+      const {text}=await sectionAt(r,i)
+      const normalized=text.replace(/\s/g,'')
+      let h=needle,at=normalized.indexOf(h)
+      if(at<0&&h.length>=24){h=h.slice(0,24);at=normalized.indexOf(h)}
+      if(at<0||!h.length)continue
+      let a=0,k=0
+      while(k<at&&a<text.length)if(!/\s/.test(text[a++]))k++
+      while(/\s/.test(text[a]||''))a++
+      let end=a
+      while(k<at+h.length&&end<text.length)if(!/\s/.test(text[end++]))k++
+      resolved={i,offset:a,match:text.slice(a,end)}
+      break
+    }
+    if(!resolved)(await import('./common.js')).toast('此版本無法精確定位，已開啟來源頁或章節')
+    hit=resolved||{i:near}
+  }
   const {i,offset=0}=hit
   if(r.pdf){
     if(r.page!==i+1)await r.drawPDF(i+1)
@@ -85,9 +107,9 @@ export async function collect(r,live,step=()=>{},only=null){
   }
   return {all,missed}
 }
-async function passages(b,live,step){
+export async function passages(b,live,step){
   if(cache.has(b))return cache.get(b)
-  const raw=await api('/api/downloaded',{id:b.id})
+  const raw=web?await api('/api/downloaded',{id:b.id}):await api('/api/books/'+b.id+'/file',{blob:true})
   if(!raw)throw Error('離線書檔已移除')
   const file=new File([raw],'book.'+b.format)
   const r=b.format==='pdf'?{doc:(await openPDF(file)).doc,pdf:true}:

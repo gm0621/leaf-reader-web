@@ -91,7 +91,7 @@ export class Drive {
   async request(url,options={},retry=true){
     const u=new URL(url)
     const loan=u.origin===scanner&&/^\/loans\/(create|revoke|list)$/.test(u.pathname)&&!u.search&&!u.hash&&options.method==='POST'
-    const nas=u.origin===scanner&&/^\/nas\/(pair|disable|status|list|scan|details|read)$/.test(u.pathname)&&!u.search&&!u.hash&&options.method==='POST'
+    const nas=u.origin===scanner&&/^\/nas\/(pair|disable|status|list|scan|details|read|index|search)$/.test(u.pathname)&&!u.search&&!u.hash&&options.method==='POST'
     const scan=loan||nas||u.origin===scanner && /^\/books(?:\/(?:id|hash)\/[\w-]{6,180})?$/.test(u.pathname)
       && !u.search && !u.hash && !options.method
     if(!scan&&(u.origin!==base || !/^\/(?:upload\/)?drive\/v3\//.test(u.pathname)))
@@ -221,7 +221,7 @@ export class Drive {
     return (await this.request(scanner+'/loans/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(item)})).json()
   }
   async nas(op,payload={}){
-    if(!['status','pair','disable','list','scan','details','read'].includes(op))throw Error('不支援的 NAS 操作')
+    if(!['status','pair','disable','list','scan','details','read','index','search'].includes(op))throw Error('不支援的 NAS 操作')
     const r=await this.request(scanner+'/nas/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
     return op==='read'?r.blob():r.json()
   }

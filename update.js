@@ -5,19 +5,20 @@ const current=$('version').querySelector('b').textContent.slice(1)
 
 function history(){
   const section=el('section',null,'releaseNotes')
-  section.append(el('h3','更新紀錄'),el('b','v1.9.0　AI 書僮'))
+  section.append(el('h3','更新紀錄'),el('b','v2.0.0　個人知識書房'))
   const list=el('ul')
   for(const line of [
-    '打開書後按「伴讀」，即可查看 AI 書僮、有聲書房及閱讀歷程。',
-    '書僮能擷取章節摘要、整理重點，並從本書查找問題的相關原文。',
-    '點擊引用可回原文，也能匯出 Markdown。支援相容且已安裝的本機中文模型。',
-    '有聲書房提供本機朗讀、語速與睡眠計時。鎖屏播放依系統支援。',
-    '支援跨裝置閱讀接力、跨書搜尋、離線釘選及剩餘時間估算。',
-    '到「摘錄」建立個人知識庫，或到「我的」儲存月報與年報。'
+    'NAS 可先試建全文索引，通過查詢後再建立全庫。',
+    '跨書問答支援清單與分類，可回到引用原文，也能選用 Mac 本機 Ollama。',
+    '從知識圖譜探索關聯，獨立筆記保留引用快照。',
+    '設定閱讀計畫與每日分鐘，查看進度與近七日回顧。',
+    '選定 Obsidian 資料夾後可在本次使用期間單向同步，手機支援 ZIP。',
+    '首頁新增閱讀進度、整合搜尋、工具與 NAS 新書，支援自訂順序。'
   ])list.append(el('li',line))
   const older=el('details')
   older.append(el('summary','過去版本'))
   for(const [version,description] of [
+    ['1.9.0','AI 書僮、原文問答、跨書摘錄與閱讀報告'],
     ['1.8.0','有聲書房、本機語音與睡眠計時'],
     ['1.7.0','智慧閱讀、跨書搜尋、接力、離線管理、個人知識庫與閱讀報告'],
     ['1.6.0','智慧探索、分類健檢與自訂首頁'],

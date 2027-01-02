@@ -150,7 +150,7 @@ export class Offline {
     const saved=new Map(),gens=new Set([...selected.values()].map(b=>b.gen))
     for(const [key,row] of shelf.records){
       const [kind,id,book]=key.split('/')
-      if(kind==='smart'||kind==='goal'||(kind==='book'&&selected.has(id))||(kind==='member'&&id==='shelf'&&selected.has(book))||
+      if(kind==='notebook'||kind==='plan'||kind==='smart'||kind==='goal'||(kind==='book'&&selected.has(id))||(kind==='member'&&id==='shelf'&&selected.has(book))||
          ((kind==='edition'||kind==='profile'||kind==='category'||kind==='time'||kind==='review'||kind==='essay'||kind==='finish'||isReading(key))&&gens.has(id)))saved.set(key,row)
     }
     await this.op('put','snapshot',saved)

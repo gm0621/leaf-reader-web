@@ -1,3 +1,6 @@
+import {desk,dashboard} from './desk.js'
+import {question} from './question.js'
+import {observe} from './obsidian.js'
 import { unreadBooks,recommendations,reviewQueue,issueOrder } from './discovery.js'
 import { collapse } from './library-model.js'
 import { clipTools,decorate,tagsOf,colorName } from './colors.js'
@@ -99,7 +102,7 @@ function stats(ctx){
     complete.append(row)
   }
   const period=button('閱讀月報與年報',()=>readingReport(ctx),'softAction')
-  room.replaceChildren(head,overview,period,hint,complete)
+  room.replaceChildren(head,overview,desk(ctx),period,hint,complete)
 }
 
 function clips(ctx){
@@ -166,11 +169,12 @@ function strip(ctx,name,list,fn,recent=false){
   return group
 }
 
-const sections={daily:'今日選書',recent:'最近閱讀',review:'今日拾光',surprise:'書庫尋寶',shelf:'我的書架',magazines:'最新雜誌',added:'最近加入'}
+const sections={daily:'今日選書',recent:'最近閱讀',review:'今日拾光',surprise:'書庫尋寶',shelf:'我的書架',magazines:'最新雜誌',added:'最近加入',nas:'NAS 新書',today:'閱讀進度',tools:'書房工具'}
 function settings(ctx){
   let saved
   try{saved=JSON.parse(ctx.preference('homeSections'))}catch{}
   const known=Object.keys(sections)
+  if(!saved?.order)known.unshift(...known.splice(-2))
   const keys=a=>Array.isArray(a)?a.filter(k=>known.includes(k)):[]
   return {order:[...new Set([...keys(saved?.order),...known])],hidden:new Set(keys(saved?.hidden))}
 }
@@ -227,7 +231,7 @@ function homeTools(ctx){
   box.append(go,field)
   const edit=button('自訂首頁',()=>customize(ctx),'customHome')
   edit.prepend(ctx.icon('pen'))
-  bar.append(box,edit)
+  bar.append(box,button('查書與筆記',()=>question(ctx,field.value,'meta'),'universal'),edit)
   return bar
 }
 function daily(ctx,picks){
@@ -319,10 +323,18 @@ function home(ctx){
   const feed=$('homeFeed'),day=dayKey()
   feed.dataset.day=day
   feed.replaceChildren()
-  if(!books.length)return
   const {order,hidden}=settings(ctx)
+  if(!books.length){feed.append(desk(ctx));return}
+  const controls=homeTools(ctx)
+
   const unread=unreadBooks(books,data)
   const build={
+    today:()=>dashboard(ctx),
+    tools:()=>desk(ctx,controls.querySelector('input')),
+    nas:()=>{
+      const items=books.filter(b=>b.nas&&!b.missing).sort((a,b)=>b.created-a.created)
+      if(items.length)return strip(ctx,sections.nas,items,()=>{showBooks('all','new');$('originFilter').value='nas';$('originFilter').dispatchEvent(new Event('input'))})
+    },
     daily:()=>daily(ctx,recommendations(books,unread,shelf,data,day)),
     recent:()=>{
       const list=books.filter(b=>b.position)
@@ -344,13 +356,14 @@ function home(ctx){
       el('span',[spot.device||'其他裝置',percent(last.position.fraction),new Date(last.touched).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})].join(' · ')))
     feed.append(row)
   }
-  feed.append(homeTools(ctx))
+  feed.append(controls)
   let duo
   for(const key of order){
     if(hidden.has(key))continue
     const node=build[key]()
     if(!node)continue
-    node.dataset.section=key
+    if(key==='tools'||key==='today')node.dataset.widget=key
+    else node.dataset.section=key
     if(key==='review'||key==='surprise'){
       if(!duo){duo=el('div',null,'homeDuo');feed.append(duo)}
       duo.append(node)
@@ -360,6 +373,7 @@ function home(ctx){
 
 export function drawRooms(ctx){
   const {room,books,data,groups,showBooks,toRoom,view}=ctx
+  observe(ctx)
   if(room!=='catalog')ctx.byId=new Map(books.map(b=>[b.id,b]))
   const selected=room!=='catalog'?room:view==='all'?'all':'shelf'
   for(const [key,name] of Object.entries({goHome:'home',myShelf:'shelf',allBooks:'all',goClips:'clips',goMe:'me'})){

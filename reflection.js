@@ -1,4 +1,5 @@
 import {button,dialog,closeDialog,el,put,toast} from './common.js'
+import {snapshots,saveNote,editNote} from './notebook.js'
 import {dayKey} from './journal.js'
 import {saveMarkdown,tagsOf} from './colors.js'
 
@@ -29,6 +30,7 @@ export function knowledge(ctx,matches){
     dialog('整合筆記',rows,button('返回知識庫',show))
   })
   function compose(essay){
+    if(essay?.sources)return editNote(ctx,essay)
     const refs=essay?.refs||[...chosen],selected=refs.map(id=>byMark.get(id)).filter(Boolean)
     const title=el('input'),body=el('textarea'),preview=el('div',null,'journeyList')
     title.placeholder='筆記標題';title.maxLength=100
@@ -42,14 +44,13 @@ export function knowledge(ctx,matches){
       return {...m,title:source,label:m.location||''}
     })
     if(selected.length<refs.length)preview.append(el('p','部分原摘錄已移除或不在此裝置，匯出時略過。'))
-    const controls=row(),owner=essay?.book||selected[0]?.book,id=essay?.id||crypto.randomUUID()
+    const controls=row(),id=essay?.id||crypto.randomUUID()
     const save=button('儲存整合筆記',async()=>{
       if(!title.value.trim())return toast('請填寫筆記標題')
-      const value={title:title.value.trim(),body:body.value,refs}
+      const value={title:title.value.trim(),body:body.value,sources:snapshots({refs},byMark,byId)}
       save.disabled=true
       try{
-        await put('/api/activity',{kind:'essay',id,book:owner,day:dayKey(),value})
-        data.essays=[{...value,id,book:owner,at:Date.now()},...data.essays.filter(x=>x.id!==id)]
+        await saveNote(ctx,id,value)
         notes.textContent='整合筆記 '+data.essays.length
         chosen.clear();show();toast('整合筆記已儲存')
       }finally{save.disabled=offline}
@@ -57,7 +58,7 @@ export function knowledge(ctx,matches){
     save.disabled=offline
     controls.append(save,button('匯出 Obsidian',()=>saveMarkdown(title.value.trim()||'閱讀札記',[{title:'我的想法',note:body.value},...rows])),button('返回',show))
     const form=el('div',null,'journey')
-    form.append(title,body,el('small','筆記歸在第一本來源書，引用內容會跟著原摘錄更新。移除這本書會一起移除筆記。'),controls,preview)
+    form.append(title,body,el('small','筆記獨立保存，保留引用時的原文。'),controls,preview)
     dialog('整理成筆記',form)
   }
   const count=()=>{

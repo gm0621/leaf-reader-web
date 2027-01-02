@@ -11,8 +11,23 @@ export function activityChange(item,gen) {
   if(dateOK(day)){
     if(kind==='goal'&&Number.isInteger(value)&&value>=1&&value<=999)
       return ['goal/'+day.slice(0,4),value]
-    if(!gen)throw Object.assign(Error('書籍已移除'),{status:404})
     const uuid=s=>typeof s==='string'&&/^[0-9a-f-]{36}$/.test(s)
+    const hash=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)
+    const str=(s,n)=>typeof s==='string'&&s.length<=n
+    if(kind==='plan'&&uuid(item.id)&&str(value?.title,100)&&value.title.trim()&&
+      Number.isInteger(value.minutes)&&value.minutes>=1&&value.minutes<=600&&
+      dateOK(value.start)&&dateOK(value.end)&&value.start<=value.end&&
+      Array.isArray(value.books)&&value.books.length>0&&value.books.length<=100&&value.books.every(hash))
+      return ['plan/'+item.id,{title:value.title.trim(),minutes:value.minutes,start:value.start,end:value.end,
+        books:[...new Set(value.books)],archived:!!value.archived,at:Date.now()}]
+    if(kind==='notebook'&&uuid(item.id)&&str(value?.title,100)&&value.title.trim()&&str(value.body,30000)&&
+      Array.isArray(value.sources)&&value.sources.length<=100&&value.sources.every(s=>hash(s?.book)&&
+        (!s.id||uuid(s.id))&&str(s.title,240)&&str(s.label,160)&&str(s.quote,1500)&&
+        (s.i==null||Number.isSafeInteger(s.i)&&s.i>=0)&&(!s.offset||Number.isSafeInteger(s.offset)&&s.offset>=0))){
+      const sources=value.sources.map(({book,id,title,label,quote,i,offset,remote})=>({book,id,title,label,quote,i,offset,remote:!!remote}))
+      return ['notebook/'+item.id,{title:value.title.trim(),body:value.body,sources,refs:sources.map(s=>s.id).filter(Boolean),at:Date.now()}]
+    }
+    if(!gen)throw Object.assign(Error('書籍已移除'),{status:404})
     if(kind==='review'&&uuid(item.id)&&typeof value.star==='boolean'&&Number.isInteger(value.level)&&value.level>=0&&value.level<=5&&(!value.due||dateOK(value.due)))
       return ['review/'+gen+'/'+item.id,{star:value.star,level:value.level,due:value.due||''}]
     if(kind==='essay'&&uuid(item.id)&&typeof value.title==='string'&&value.title.trim()&&value.title.length<=100&&
@@ -28,12 +43,14 @@ export function activityChange(item,gen) {
 
 // Project one already loaded index, never request each book's notes separately.
 export function journal(entries,ids){
-  const result={reviews:{},essays:[],sessions:[],smart:[],stats:{},clips:[],days:{},finished:{},goals:{},last:{}}
+  const result={plans:[],reviews:{},essays:[],sessions:[],smart:[],stats:{},clips:[],days:{},finished:{},goals:{},last:{}}
   for(const [key,v] of entries){
     if(!v)continue
     const [kind,gen,,day]=key.split('/')
     if(kind==='goal'&&/^\d{4}$/.test(gen)){result.goals[gen]=v;continue}
     if(kind==='smart'){result.smart.push({...v,id:gen});continue}
+    if(kind==='notebook'){result.essays.push({...v,id:gen});continue}
+    if(kind==='plan'){result.plans.push({...v,id:gen});continue}
     const book=ids.get(gen)
     if(!book)continue
     const stats=result.stats[book]??={ms:0,quotes:0,notes:0,bookmarks:0}
@@ -55,6 +72,10 @@ export function journal(entries,ids){
       result.last[book]=Math.max(result.last[book]||0,v.at)
     }
   }
+  // A v2 copy takes precedence even after restoring a legacy book.
+  const independent=new Set(result.essays.filter(e=>e.sources).map(e=>e.id))
+  result.essays=result.essays.filter(e=>e.sources||!independent.has(e.id))
+  result.plans.sort((a,b)=>b.at-a.at)
   result.clips.sort((a,b)=>b.updated-a.updated)
   return result
 }
@@ -147,4 +168,13 @@ export function progressRecord(book,item){
   const current={position:item.position,touched:Date.now(),device:item.device,label:item.label}
   const lead=item.keepRemote&&book.position?book:current
   return {position:lead.position,touched:lead.touched,trail:mergeTrail(lead,lead===book?current:book)}
+}
+
+export function snapshots(essay,clips,byId){
+  return essay.sources??essay.refs.map(id=>{
+    const m=clips.get(id)
+    if(!m)return
+    return {id,book:m.book,title:(byId.get(m.book)?.title||'原書已移除').slice(0,240),
+      label:(m.label||m.location||'').slice(0,160),quote:(m.quote||m.note||'').slice(0,1500)}
+  }).filter(Boolean)
 }

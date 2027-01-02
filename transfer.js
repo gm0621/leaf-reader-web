@@ -1,13 +1,23 @@
 import { api, button, dialog, closeDialog, el, $ } from './common.js'
 import { categories } from './classify.js'
 
+// A close task from a cancelled import can arrive after a second picker opens.
+function whenClosed(resolve){
+  const modal=$('dialog')
+  function onclose(){
+    if(modal.open)return
+    modal.removeEventListener('close',onclose)
+    resolve(false)
+  }
+  modal.addEventListener('close',onclose)
+}
 function confirmImport(total,added,destination){
   return new Promise(resolve=>{
     const finish=value=>{resolve(value);closeDialog()}
     dialog('匯入私人書庫',el('p',destination+'\n共 '+total+' 本，將新增 '+added+' 本。重複的書與筆記會保留現有版本。'),
       el('p','書檔、封面、分類、進度與筆記會一起匯入。過程中請保持畫面開啟，若中斷可重新選取同一包。'),
       button('取消',()=>finish(false)),button('確認匯入 '+added+' 本',()=>finish(true),'primary'))
-    $('dialog').addEventListener('close',()=>resolve(false),{once:true})
+    whenClosed(resolve)
   })
 }
 const hex=bytes=>[...new Uint8Array(bytes)].map(v=>v.toString(16).padStart(2,'0')).join('')
@@ -46,7 +56,7 @@ export async function catalog(entries,BlobWriter,books,onProgress){
     dialog('匯入雲端書目',el('p',location),el('p','新增 '+count+' 本，書名、分類與封面會存到私人書庫，略過已有書籍。'),
       el('p','此書目包不含書檔。原書放在「吉米書房」第一層後才能閱讀，請保持頁面開啟。'),
       button('取消',closeDialog),button('確認匯入書目',()=>{resolve(true);closeDialog()},'primary'))
-    $('dialog').addEventListener('close',()=>resolve(false),{once:true})
+    whenClosed(resolve)
   })
   if(!ok)return {added:0,skipped:0}
   return api('/api/catalog',{method:'PUT',items,onProgress:n=>onProgress(n,items.length)})
@@ -105,7 +115,7 @@ export async function importPatch(entries,BlobWriter,onProgress){
     dialog('匯入書目修補包',el('p','將更新 '+preview.length+' 本。'+counts+'。'),
       ...(topics?[details]:[]),el('p','套用前會建立備份。保留手動分類、原有封面、進度與筆記。請只匯入可信任的修補包。'),
       button('取消',closeDialog),button('備份並套用',()=>{resolve(true);closeDialog()},'primary'))
-    $('dialog').addEventListener('close',()=>resolve(false),{once:true})
+    whenClosed(resolve)
   })
   if(!ok)return '已取消修補'
   onProgress(0,covers+designs)

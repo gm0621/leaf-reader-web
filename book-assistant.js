@@ -16,7 +16,7 @@ async function rewrite(query,hits,signal){
     return answer.trim()
   }finally{session?.destroy()}
 }
-async function ranked(payload,signal){
+export async function ranked(payload,signal){
   if(!window.Worker)return (await import('./ranker.js')).rank(payload)
   const worker=new Worker(new URL('./ranker.js',import.meta.url),{type:'module'})
   try{

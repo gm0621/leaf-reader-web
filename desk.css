@@ -1,0 +1,48 @@
+.bookDesk,.deskToday,.scopeGrid,.weekPlan,.atlasList{display:grid;min-width:0;gap:9px}
+.bookDesk{grid-template-columns:repeat(6,minmax(0,1fr));margin-block:6px}
+.bookDesk button,.atlasPoint,.citation{background:var(--surface);color:var(--action);border:1px solid var(--edge);border-radius:16px}
+.bookDesk button{flex-direction:column;gap:6px;padding:14px 2px;font-size:14px}
+.bookDesk svg,.deskToday svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.65}
+.bookDesk svg{color:var(--tab)}
+.bookDesk button:hover,.atlasPoint:hover,.citation:hover{background:var(--soft);border-color:var(--tab)}
+.deskToday{background:linear-gradient(112deg,var(--soft),var(--surface));border:1px solid var(--edge);border-radius:22px;grid-template-columns:auto minmax(0,1fr);align-items:center;padding:16px 22px;gap:22px}
+.deskToday strong,.deskToday b,.deskToday small{display:block}
+.deskToday strong{font-size:25px;color:var(--action);font-family:var(--serif)}
+.deskToday small{font-size:13px;font-weight:500;color:var(--muted)}
+.deskToday button{text-align:left;justify-content:space-between;border-left:1px solid var(--edge);border-radius:0;padding-left:22px}
+.deskToday span{min-width:0;flex:1}
+.deskToday b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
+.deskToday progress,.reflection progress{width:100%;height:6px;accent-color:var(--tab)}
+.scopeGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.journey .planPick{display:flex;gap:8px;align-items:center;padding:10px;background:var(--soft);border-radius:12px}
+.journey .planPick input{width:19px;height:19px;flex:none;accent-color:var(--action)}
+.weekPlan{grid-template-columns:repeat(7,minmax(0,1fr));align-items:end;gap:4px;margin-top:12px}
+.weekPlan small{text-align:center;font-size:11px}
+.weekPlan i{display:block;width:56%;border-radius:3px;background:var(--tab);margin:5px auto}
+.citation{display:grid;text-align:left;justify-content:stretch;line-height:1.7;padding:15px}
+.citation b{font-size:14px;color:var(--tab)}
+.citation span{font-weight:450;color:var(--ink)}
+.modelAnswer{white-space:pre-line;margin:0;line-height:1.7}
+.modelAnswer:empty{display:none}
+.atlas{height:clamp(225px,37dvh,330px);position:relative;background:radial-gradient(ellipse,var(--surface),var(--soft));border-radius:22px}
+.atlas svg{width:100%;height:100%}
+.atlas line{stroke:var(--muted);stroke-width:.42;opacity:.6;stroke-dasharray:1 1}
+.atlasPoint{position:absolute;transform:translate(-50%,-50%);display:grid;width:29%;max-width:146px;padding:5px;gap:0;grid-template-columns:minmax(0,1fr)}
+.atlasPoint b{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:14px}
+.atlasPoint.central,.atlasPoint.central:hover{background:var(--action);color:white}
+.atlasPoint.central small{color:var(--gold)}
+.atlasList{overflow:auto;max-height:24dvh}
+.exploreTools .universal{white-space:nowrap;background:var(--soft)}
+@media(max-width:720px){
+  .bookDesk{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  .bookDesk button{font-size:13px;min-height:56px;padding:8px 1px}
+  .bookDesk svg{width:18px;height:18px}
+  .deskToday{gap:10px;padding:12px}
+  .deskToday small{font-size:12px}
+  .deskToday strong{font-size:21px}
+  .deskToday button{padding:2px 0 2px 10px}
+  .deskToday b{font-size:14px}
+  .exploreTools{flex-wrap:wrap;gap:6px}
+  .exploreTools .search{flex-basis:100%}
+  .exploreTools .universal,.exploreTools .customHome{flex:1;padding:6px}
+}

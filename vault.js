@@ -93,7 +93,16 @@ function tombstone(s,id,all=live(s)){
 export async function recycle(s,id){
   guard(s)
   const bin=tombstone(s,id)
-  await s.commit([bin,...bin[1].rows.map(([key])=>[key,null])])
+  const copies=[]
+  if(bin[1].rows.some(([key])=>key.startsWith('essay/')||key.startsWith('mark/'))&&s.journal){
+    const books=s.bookList(),data=s.journal(books),byId=new Map(books.map(b=>[b.id,b]))
+    const clips=new Map(data.clips.map(m=>[m.id,m]))
+    for(const e of data.essays)if(!e.sources&&(e.book===id||e.refs.some(k=>clips.get(k)?.book===id))){
+      const {snapshots}=await import('./journal.js')
+      copies.push(['notebook/'+e.id,{title:e.title,body:e.body,refs:e.refs,at:e.at,sources:snapshots(e,clips,byId)}])
+    }
+  }
+  await s.commit([...copies,bin,...bin[1].rows.map(([key])=>[key,null])])
   await s.remember()
 }
 export async function recover(s,id){

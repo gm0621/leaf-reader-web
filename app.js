@@ -7,6 +7,7 @@ import { categories,auditCategory,bookTopics } from './classify.js'
 import { importBook } from './import.js'
 import { read, active } from './reader.js'
 import { setupUpdates } from './update.js'
+import {disconnect} from './obsidian.js'
 import { drawRooms,finishButton } from './rooms.js'
 import { journal,dayKey } from './journal.js'
 
@@ -725,7 +726,7 @@ function render(filtersOnly=false) {
   })
   $('health').hidden=offline
   $('audit').hidden=offline||view!=='all'
-  drawRooms({room,view,offline,books:ordered,data,groups,shelf,icon,cover:bookCover,open:startRead,toRoom,showBooks:switchView,repaint:render,preference,releaseCovers})
+  drawRooms({room,view,offline,cloud,cached,saveGroup,books:ordered,data,groups,shelf,icon,cover:bookCover,open:startRead,toRoom,showBooks:switchView,repaint:render,preference,releaseCovers})
   $('try').hidden=!books.length||room!=='catalog'||!!current
   if(room!=='catalog'){
     $('cards').replaceChildren()
@@ -869,7 +870,7 @@ async function refresh(startup) {
     return true
   } catch(e) {
     $('status').textContent='尚未連線'
-    if (e.status===401) { show('login');if(web)$('refresh').hidden=true }
+    if (e.status===401) { disconnect();show('login');if(web)$('refresh').hidden=true }
     else if(cloud&&!$('library').hidden&&$('quickNotice').hidden)toast(e.message+'，請至同步中心重試')
     else { show('notice'); $('notice').querySelector('p').textContent=e.message }
   } finally {
@@ -1145,7 +1146,7 @@ if(!web) $('loginForm').onsubmit=async e=>{
   try { await api('/api/session',{method:'POST',body:$('access').value.trim()}); $('access').value=''; await refresh() }
   catch(e){ $('signinError').textContent=e.message }
 }
-$('logout').onclick=safe(async()=>{await api('/api/session',{method:'DELETE'});location.reload()})
+$('logout').onclick=safe(async()=>{disconnect();await api('/api/session',{method:'DELETE'});location.reload()})
 document.addEventListener('visibilitychange',()=>{ if (!document.hidden && !$('dialog').open && !$('library').hidden) refresh() })
 window.addEventListener('online',refresh)
 const study=createStudy({
