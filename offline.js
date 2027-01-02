@@ -233,19 +233,42 @@ export class Offline {
   }
   row(key){return this.pending.get(key)?.row}
   revision(value){return this.aliases.get(value)??value}
-  async queue(changes,shelf){
-    const next=new Map(this.pending)
-    for(const [key,value] of changes){
-      const old=next.get(key)
-      const base=old?.base??token(shelf.records.get(key))
-      if(!value&&!base&&key.startsWith('mark/'))next.delete(key)
-      else next.set(key,{base,row:[Date.now(),crypto.randomUUID(),value]})
-    }
-    await this.op('put','outbox',next)
-    this.pending=next
-    this.paint()
+  // Use a single IndexedDB transaction across tabs. Never keep it open for
+  // a network request. A local edit can arrive while Drive saves an older batch.
+  updatePending(change){
+    return new Promise((resolve,reject)=>{
+      const tx=this.db.transaction('data','readwrite')
+      const store=tx.objectStore('data'),read=store.get('outbox')
+      let next,error
+      read.onsuccess=()=>{
+        try{
+          next=read.result||new Map()
+          change(next)
+          store.put(next,'outbox')
+        }catch(e){error=e;tx.abort()}
+      }
+      tx.onabort=()=>reject(error||message())
+      tx.oncomplete=()=>{this.pending=next;resolve()}
+    })
   }
-  async flush(shelf){
+  async queue(changes,shelf){
+    const expected=new Map(changes.map(([key])=>[key,token(shelf.row(key))]))
+    const rows=changes.map(([key,value])=>[key,[Date.now(),crypto.randomUUID(),value]])
+    await this.updatePending(next=>{
+      for(const [key,row] of rows){
+        const old=next.get(key)
+        const remote=shelf.records.get(key)
+        if(!key.startsWith('time/')&&token(old?.row??remote)!==this.revision(expected.get(key)))
+          throw Error('另一個分頁已更新這筆紀錄，請重新同步')
+        // Keep even a deletion of a new note until any in-flight create
+        // has been acknowledged. Otherwise it could come back on reload.
+        next.set(key,{base:old?.base??token(remote),row})
+      }
+    })
+    this.paint(true)
+    return rows
+  }
+  async flush(shelf,quiet=false){
     if(!this.pending.size)return
     const changes=[],resolved=[],gens=new Set()
     for(const [key,row] of shelf.records)if(key.startsWith('book/')&&row[2])gens.add(row[2].gen)
@@ -254,7 +277,7 @@ export class Offline {
       if(!gens.has(key.split('/')[1]))continue
       const remote=shelf.records.get(key),value=row[2]
       let dest=key
-      if(!same(value,remote?.[2])){
+      if(!same(value,remote?.[2])&&!(value===null&&!remote)){
         if(key.startsWith('time/')){
           // The same session may already have acknowledged a later checkpoint.
           if(remote?.[2]?.ms>=value.ms){resolved.push([row,key,false]);continue}
@@ -284,26 +307,30 @@ export class Offline {
       resolved.push([row,key,dest===key])
     }
     if(changes.length)await shelf.commit(changes)
-    const left=new Map(this.pending)
-    for(const [row,key,alias] of resolved){
-      if(alias)this.aliases.set(token(row),token(shelf.records.get(key)))
-      left.delete(key)
-    }
     await this.snapshot(shelf)
-    await this.op('put','outbox',left)
-    this.pending=left
+    await this.updatePending(left=>{
+      for(const [row,key,alias] of resolved){
+        const current=left.get(key)
+        if(!current)continue
+        const acknowledged=token(shelf.records.get(key))
+        if(token(current.row)===token(row))left.delete(key)
+        else if(alias)current.base=acknowledged
+      }
+    })
+    for(const [row,key,alias] of resolved)
+      if(alias)this.aliases.set(token(row),token(shelf.records.get(key)))
     if(split)toast('其他裝置也改過筆記，已保留雲端內容與本機新增的版本')
-    else if(left.size)toast('原書已移除，仍保留本機待同步紀錄')
-    else toast('離線紀錄已同步到 Google Drive')
+    else if([...this.pending.keys()].some(key=>!gens.has(key.split('/')[1])))toast('原書已移除，仍保留本機待同步紀錄')
+    else if(!quiet&&!this.pending.size)toast('離線紀錄已同步到 Google Drive')
     this.paint()
   }
-  paint(){
+  paint(pendingOnly=false){
     if(this.stopped)return
     const bar=$('offlineBar')
     if(!bar)return
     bar.hidden=false
     bar.classList.remove('idle')
-    document.dispatchEvent(new CustomEvent('offline-books',{detail:this.ready}))
+    if(!pendingOnly)document.dispatchEvent(new CustomEvent('offline-books',{detail:this.ready}))
     const pending=this.pending.size
     const online=!this.shelf?.store.offline&&navigator.onLine&&!this.shelf?.disconnected
     $('offlineStatus').textContent=(online?'':'離線中 · ')+
@@ -314,7 +341,7 @@ export class Offline {
     document.body.classList.toggle('disconnected',!online)
     if(!$('reader').hidden&&['已同步','已存本機，待同步','離線閱讀'].includes($('saved').textContent))
       $('saved').textContent=pending?'已存本機，待同步':online?'已同步':'離線閱讀'
-    for(const b of document.querySelectorAll('[data-cached-book]'))b.hidden=!this.ready.has(b.dataset.cachedBook)
+    if(!pendingOnly)for(const b of document.querySelectorAll('[data-cached-book]'))b.hidden=!this.ready.has(b.dataset.cachedBook)
   }
   async clear(){
     await this.reload()

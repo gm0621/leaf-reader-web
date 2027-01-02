@@ -68,14 +68,18 @@ export class Marks {
   watch(doc,index) {
     doc.addEventListener('selectionchange',()=>this.readSelection(doc,index),{signal:this.controller.signal})
   }
-  readSelection(doc,index) {
-    if ($('dialog').open) return
+  readSelection(doc,index,force=false) {
+    if ($('dialog').open||(!force&&(this.edge.drag||this.edge.busy))) return
     const sel=doc.getSelection()
     if (!sel?.rangeCount || sel.isCollapsed || !sel.toString().trim()) {
       if (this.selected?.doc===doc) this.clear(false)
       return
     }
     const range=sel.getRangeAt(0).cloneRange()
+    const prev=this.edge.range
+    if(!force&&prev&&this.selected?.doc===doc&&!this.edge.layer.hidden&&
+      range.startContainer===prev.startContainer&&range.endContainer===prev.endContainer&&
+      range.startOffset===prev.startOffset&&range.endOffset===prev.endOffset)return
     let data
     if(this.r.pdf) {
       data=pdfSelection(range)
@@ -198,16 +202,20 @@ export class Marks {
   async save(item) {
     const saved=await put(this.endpoint,item)
     this.items=[saved,...this.items.filter(x=>x.id!==item.id)]
-    this.redraw()
+    this.redraw(saved)
   }
-  redraw() {
+  redraw(changed) {
     if(this.controller.signal.aborted) return
     this.indicate()
+    if(changed&&!changed.quote)return
+    const items=changed?[changed]:this.items
     if(this.r.pdf) {
       for(const layer of $('stage').querySelectorAll('.ink')){
-        layer.replaceChildren()
+        if(changed){
+          for(const rect of layer.querySelectorAll('[data-mark]'))if(rect.dataset.mark===changed.id)rect.remove()
+        }else layer.replaceChildren()
         const page=Number(layer.parentElement.dataset.page)
-        for(const m of this.items)for(const part of parts(m.anchor)){
+        for(const m of items)for(const part of parts(m.anchor)){
           if(part.page!==page)continue
           for(const [x,y,w,h] of part.rects) {
             const rect=el('i')
@@ -218,7 +226,7 @@ export class Marks {
           }
         }
       }
-    } else for (const m of this.items) {
+    } else for (const m of items) {
       if(m.quote) for(const {cfi} of parts(m.anchor))
         this.r.view.addAnnotation({value:cfi,color:m.anchor.color}).catch(e=>console.warn(e.message))
     }
@@ -275,8 +283,9 @@ export class Marks {
   async list() {
     const latest=await api(this.endpoint)
     if (this.controller.signal.aborted) return
+    const ids=new Set(latest.map(m=>m.id))
     if (this.r.view) for (const old of this.items)
-      if(old.quote&&!latest.some(m=>m.id===old.id))for(const {cfi} of parts(old.anchor))await this.r.view.deleteAnnotation({value:cfi})
+      if(old.quote&&!ids.has(old.id))for(const {cfi} of parts(old.anchor))await this.r.view.deleteAnnotation({value:cfi})
     this.items=latest
     this.redraw()
     const add=button('＋ 本頁筆記',()=>{

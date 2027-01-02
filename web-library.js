@@ -85,14 +85,15 @@ export class Shelf{
     this.own=new Map()
     this.clock=0
     this.queue=Promise.resolve()
+    this.localWrites=Promise.resolve()
   }
-  async sync(initialFiles){
+  async sync(initialFiles,quiet=false){
     if(this.cache)await this.cache.reload()
     this.disconnected=!!this.store.offline||!!this.cache&&!navigator.onLine
     if(this.disconnected){this.cache.paint();return}
     try{
       await this.pull(initialFiles)
-      if(this.cache?.pending.size)await this.cache.flush(this)
+      if(this.cache?.pending.size)await this.cache.flush(this,quiet)
       this.lastSync=Date.now()
       this.syncError=''
       await daily(this).catch(e=>{this.vaultError=e.message})
@@ -159,7 +160,34 @@ export class Shelf{
     return [...keys].filter(k=>k.startsWith('mark/'+gen+'/')).map(k=>this.row(k)).filter(v=>v?.[2])
       .map(v=>({...v[2],revision:token(v)})).sort((a,b)=>b.updated-a.updated)
   }
-  async saveReading(changes,id){
+  scheduleUpload(delay=8000){
+    if(!this.cache||this.cache.stopped||this.store.offline||!navigator.onLine)return
+    if(delay&&this.uploadTimer)return
+    clearTimeout(this.uploadTimer)
+    this.uploadTimer=setTimeout(async()=>{
+      this.uploadTimer=null
+      if(!this.cache?.pending.size||this.cache.stopped||this.uploading||!navigator.onLine)return
+      this.uploading=true
+      try{
+        await this.request('/api/reconnect',{background:true})
+      }catch(e){
+        this.syncError=e.message
+        this.cache?.paint()
+      }finally{
+        this.uploading=false
+        if(this.cache?.pending.size&&(this.disconnected||this.syncError))this.scheduleUpload(30000)
+        else if(this.moreWrites)this.scheduleUpload()
+        this.moreWrites=false
+      }
+    },delay)
+  }
+  async saveReading(changes,id,local=false){
+    if(local){
+      const [[,row]]=await this.cache.queue(changes,this)
+      if(this.uploading)this.moreWrites=true
+      this.scheduleUpload(document.hidden?0:8000)
+      return token(row)
+    }
     if(!this.disconnected){
       try{
         await this.commit(changes)
@@ -208,7 +236,17 @@ export class Shelf{
       const entry=this.value('book/'+match[1])
       if(entry)return this.asset(entry,match[1],match[2])
     }
-    const run=()=>this.run(url,match,opts)
+    // The account's durable outbox is independent of Drive's write lock.
+    // Keep note edits and reads ordered even while an upload is stalled.
+    const reading=match&&['marks','progress'].includes(match[2])
+    const time=url==='/api/activity'&&opts.method==='PUT'&&JSON.parse(opts.body).kind==='time'
+    if(this.cache&&!this.cache.stopped&&document.body.classList.contains('reading')&&
+      (time||reading&&this.book(match[1]))){
+      const task=this.localWrites.then(()=>this.run(url,match,opts,true))
+      this.localWrites=task.catch(()=>{})
+      return task
+    }
+    const run=async()=>{await this.localWrites;return this.run(url,match,opts)}
     const locked=()=>navigator.locks?navigator.locks.request(lockName,run):run()
     const task=this.queue.then(locked)
     this.queue=task.catch(e=>{
@@ -306,12 +344,12 @@ export class Shelf{
     for(const [key,row] of this.records)if(key.startsWith('list/')||key.startsWith('member/'))rows.push([key,row[2]])
     return collections(rows,this.generation)
   }
-  async run(url,match,opts){
+  async run(url,match,opts,local=false){
     const method=opts.method||'GET'
     // The login listing is only for the first shelf render, never a write.
     const initialFiles=this.initialFiles
     this.initialFiles=undefined
-    if(url==='/api/reconnect')return this.sync()
+    if(url==='/api/reconnect')return this.sync(undefined,opts.background)
     if(url==='/api/link-sources'&&method==='PUT'){
       if(this.store.local||this.store.offline)throw Error('請先連結 Google Drive')
       await this.sync()
@@ -358,9 +396,9 @@ export class Shelf{
     if(url==='/api/catalog'&&method==='PUT')return this.catalog(opts)
     if(url==='/api/activity'&&method==='PUT'){
       const item=JSON.parse(opts.body)
-      await this.sync()
+      if(!local)await this.sync()
       const change=activityChange(item,this.generation(item.book))
-      if(item.kind==='time')await this.saveReading([change],item.book)
+      if(item.kind==='time')await this.saveReading([change],item.book,local)
       else{
         if(this.disconnected)throw Error('請連線後再調整年度目標或讀完狀態')
         await this.commit([change])
@@ -409,7 +447,7 @@ export class Shelf{
     }
     if(!match)throw Error('不支援的書庫動作')
     const [,id,action]=match
-    await this.sync()
+    if(!local)await this.sync()
     if(this.disconnected&&!['marks','progress'].includes(action)&&method!=='GET')throw Error('請連線後再管理書籍')
     if(!action&&method==='PUT')return this.add(id,opts)
     const book=this.book(id)
@@ -442,18 +480,18 @@ export class Shelf{
     if(action==='progress'){
       if(book.revision!==item.revision)throw failure(409,'其他裝置已更新進度',{book})
       const value=progressRecord(book,item)
-      await this.saveReading([['progress/'+gen,value]],id)
-      return {...value,revision:token(this.row('progress/'+gen))}
+      const revision=await this.saveReading([['progress/'+gen,value]],id,local)
+      return {...value,revision:revision??token(this.row('progress/'+gen))}
     }
     if(action==='marks'){
       const key='mark/'+gen+'/'+item.id
       if(token(this.row(key))!==item.revision)throw failure(409,'筆記已變更，請重新開啟清單')
-      if(method==='DELETE'){await this.saveReading([[key,null]],id);return {ok:true}}
+      if(method==='DELETE'){await this.saveReading([[key,null]],id,local);return {ok:true}}
       if(!/^[a-f0-9-]{36}$/.test(item.id)||!(item.note+item.quote).trim()||item.note.length>5000||item.quote.length>5000)
         throw Error('請輸入重點或筆記，每項最多 5000 字')
       const saved={id:item.id,anchor:item.anchor,quote:item.quote,note:item.note,updated:Date.now()}
-      await this.saveReading([[key,saved]],id)
-      return {...saved,revision:token(this.row(key))}
+      const revision=await this.saveReading([[key,saved]],id,local)
+      return {...saved,revision:revision??token(this.row(key))}
     }
     throw Error('此書庫不支援該操作')
   }
@@ -485,12 +523,14 @@ export async function dispatch(url,opts={}){
   if(!store.local&&url==='/api/source')return opts.source?store.scanRead(opts.source):store.scanFiles()
   if(url==='/api/session'){
     if(opts.method==='DELETE'){
+      await shelf.localWrites
       await shelf.queue
       if(shelf.cache?.pending.size&&!store.offline)throw Error('請先完成待同步的閱讀紀錄，再登出')
       if(!store.local&&!store.offline&&remembered())await forget()
       if(shelf.cache&&!store.offline)await shelf.cache.clear()
       if(!store.offline)await shelf.launch?.clear()
       ;(await import('./passages.js')).clearText()
+      clearTimeout(shelf.uploadTimer)
       sessionStorage.removeItem(prefix+'local')
       shelf=null
       return {ok:true}
@@ -551,7 +591,11 @@ export async function setup(refresh){
   }
   window.addEventListener('online',()=>{reconnect();shelf?.cache?.retry()})
   window.addEventListener('offline',()=>{shelf?.cache?.paint();refresh()})
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)reconnect()})
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)shelf?.scheduleUpload(0)
+    else reconnect()
+  })
+  window.addEventListener('pagehide',()=>shelf?.scheduleUpload(0))
   $('setup').hidden=!!configured
   $('apply').onclick=()=>{
     const next=$('client').value.trim()
@@ -581,6 +625,7 @@ export async function setup(refresh){
           preference(account,true)
         }
         const off=async()=>{
+          await shelf.localWrites
           await shelf.queue
           await shelf.cache.clear()
           shelf.cache=null

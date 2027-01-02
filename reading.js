@@ -229,7 +229,7 @@ function pageInput(r,doc){
         toast('長按選字，拖曳箭頭到頁邊停一下可跨頁')
         let previous
         timer=setInterval(()=>{
-          if(document.hidden||!r.ready||$('dialog').open)return
+          if(document.hidden||!r.ready||$('dialog').open||r.marks.edge?.drag||r.marks.edge?.busy)return
           for(const {doc,index} of r.view.renderer.getContents()){
             const sel=doc?.getSelection()
             if(!sel||sel.isCollapsed)continue

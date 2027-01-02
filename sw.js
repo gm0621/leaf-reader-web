@@ -1,11 +1,11 @@
-const release = '2.0.1'
+const release = '2.0.2'
 self.addEventListener('message',e=>{
   if(e.data?.type==='version')e.ports[0]?.postMessage(release)
   if(e.data?.type==='activate'&&e.data.version===release)e.waitUntil(self.skipWaiting())
 })
 const scope = self.registration.scope
 const prefix = 'leaf['+scope+']-'
-const key = prefix+'dc3623a03191'
+const key = prefix+'b306e0193ff6'
 const assets = ["/","/app.js","/archive.js","/atlas.js","/book-assistant.js","/center.css","/center.js","/classify.js","/collections.js","/colors.js","/common.js","/desk.css","/desk.js","/device-login.js","/discovery.js","/drive.js","/explore.css","/fflate.js","/find.js","/foliate/epub.js","/foliate/epubcfi.js","/foliate/fixed-layout.js","/foliate/mobi.js","/foliate/overlayer.js","/foliate/paginator.js","/foliate/progress.js","/foliate/search.js","/foliate/text-walker.js","/foliate/tts.js","/foliate/vendor/fflate.js","/foliate/vendor/zip.js","/foliate/view.js","/icon-180.png","/icon-192.png","/icon-512.png","/import.js","/index.html","/install.js","/journal.js","/journey.css","/journey.js","/library-model.js","/library.css","/loans.css","/loans.js","/manifest.webmanifest","/marks.js","/metadata-patch.js","/narrator.js","/notebook.js","/obsidian.js","/ocean.webp","/offline.js","/organizer.js","/passages.js","/pdf-view.js","/pdf/pdf.min.mjs","/pdf/pdf.worker.min.mjs","/plans.js","/qr.mjs","/question.js","/ranker.js","/reader.js","/reading.css","/reading.js","/reflection.js","/release.js","/rooms.css","/rooms.js","/samples/echo.mobi","/samples/night.epub","/samples/tide.pdf","/selection-edge.js","/sources.js","/study.js","/style.css","/train.webp","/transfer.js","/update.js","/vault.js","/web-library.js","/whale.webp","/zh-fold.js"].map(path=>new URL('.'+path,scope).href)
 // Only public PDF.js fonts, codecs and CMaps. They are shared across updates
 // when the library assets have identical content.

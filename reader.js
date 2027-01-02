@@ -156,7 +156,7 @@ class Reader {
     this.clock=new ReadingClock(item=>put('/api/activity',{...item,book:this.book.id},true))
     const resume=()=>{if(!document.hidden)this.clock.tick(Date.now(),true)}
     const write=()=>this.clock.checkpoint().catch(()=>toast('閱讀時間尚未儲存，稍後重試'))
-    const pause=()=>{this.clock.pause(Date.now());write()}
+    const pause=()=>{this.clock.pause(Date.now());write();if(web&&this.dirty)this.flush()}
     const options={signal:this.events.signal}
     document.addEventListener('visibilitychange',()=>document.hidden?pause():resume(),options)
     document.addEventListener('visibilitychange',()=>keepAwake(this),options)
